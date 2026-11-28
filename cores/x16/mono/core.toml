@@ -1,0 +1,18 @@
+# The Commander X16 (cores/x16/PLAN.md): the 65C02 / 65C816 machine with VERA (fvdhoef/vera-module, MIT) and a YM2151 (jt51, GPL v3) in cores/x16/rtl, our glue in
+# rtl/trx (the ROM, low RAM and banked RAM in the DDR2 behind a line cache that holds the CPU on a miss, the frame writer for VERA's 640 x 480 picture, the clock
+# enables, the register block, the keyboard through an SMC model, the pads). A LARGE core (one flat bitstream, host and core together): this file is the only descriptor,
+# no DFX lane; cores/x16/mono/build_mono.tcl. VERA's 128 KB VRAM alone is 32 RAMB36, over the 40-tile DFX budget. GPL v3 (cores/x16/rtl/NOTICE).
+id           = "x16"
+name         = "Commander X16"
+version      = "0.0.1"
+contract     = 2
+app          = "blueprint"     # the T104 generic application (coreapp/cores/x16.cc, step 11)
+delivery     = "cfw"           # a LARGE core
+order        = 22              # after the highest order in the 0.2.0 fork (21)
+experimental = true            # built, benched; no board test yet
+mono_env     = ["TRX_FEATURES=jtag", "TRX_DEFS=NO_NET NO_C64VIDEO", "TRX_STUB=overlay"]
+                               # as the SNES core's (host features as the DFX build's; no Ethernet, no VIC path, no C64 text) plus the menu overlay stubbed
+                               # (cores/x16/mono/stubs/overlay_stub.v, 3.5 RAMB36 saved for VERA's 32 tiles, as the SuperCPU core does; the app draws on the pixel layer)
+sources      = ["cores/x16", ":(exclude)cores/x16/sim", ":(exclude)cores/x16/tools", ":(exclude)cores/x16/PLAN.md", ":(exclude)cores/x16/VM_STEPS.md"]
+                               # rtl/src is the pristine upstream (sha256 in rtl/SHA256SUMS.pristine) but it IS read by the build (core_sources.tcl): it stays a source
+roms         = ["rom.bin"]     # names only: the 512 KB X16 ROM image, supplied by the user through the app
