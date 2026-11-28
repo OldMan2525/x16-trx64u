@@ -934,7 +934,7 @@ always @(posedge clk )
     if( RDY )
         DIHOLD <= DI;
 
-assign DIMUX = ~RDY ? DIHOLD : DI;
+assign DIMUX = DI;   // x16: DI is held by x16_cpu between enables, so AB must not depend on RDY (see rtl/cpu65c02-dimux.patch)
 
 /*
  * Microcode state machine
