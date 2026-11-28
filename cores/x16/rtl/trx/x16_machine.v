@@ -59,15 +59,15 @@ module x16_machine (
     // ---- clocks, CPU, bus
     wire cpu_ce, ym_ce;
     x16_clk clkgen (.clk(clk), .reset(rst), .speed(speed), .hold(hold), .cpu_ce(cpu_ce), .ym_ce(ym_ce));
-    wire ce, we, cyc, sync, e_flag, irq_n;
+    wire ce, we, cyc, sync, e_flag, irq_n, vpb_n;
     wire [15:0] addr; wire [7:0] cpu_dout, cpu_din;
     x16_cpu cpu (.clk(clk), .ce(ce), .reset(rst), .cpu_sel(cpu_sel), .irq_n(irq_n), .nmi_n(nmi_n), .addr(addr), .dout(cpu_dout),
-        .din(cpu_din), .we(we), .cyc(cyc), .sync(sync), .e_flag(e_flag));
+        .din(cpu_din), .we(we), .cyc(cyc), .sync(sync), .e_flag(e_flag), .vpb_n(vpb_n));
     wire [4:0] io_addr; wire [7:0] io_wdata; wire io_wr, io_rd, via1_cs, via2_cs, vera_cs, ym_cs;
     wire [7:0] via1_rd, via2_rd, vera_rd, ym_rd;
     wire mem_req, mem_we, mem_ack; wire [23:0] mem_addr; wire [7:0] mem_wdata, mem_rdata;
     x16_bus bus (.clk(clk), .reset(rst), .cpu_ce_nco(cpu_ce), .mem_ready(run), .ce(ce), .addr(addr), .dout(cpu_dout), .din(cpu_din),
-        .we(we), .cyc(cyc), .io_addr(io_addr), .io_wdata(io_wdata), .io_wr(io_wr), .io_rd(io_rd),
+        .we(we), .cyc(cyc), .vpb_n(vpb_n), .io_addr(io_addr), .io_wdata(io_wdata), .io_wr(io_wr), .io_rd(io_rd),
         .via1_cs(via1_cs), .via2_cs(via2_cs), .vera_cs(vera_cs), .ym_cs(ym_cs),
         .via1_rdata(via1_rd), .via2_rdata(via2_rd), .vera_rdata(vera_rd), .ym_rdata(ym_rd),
         .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_ack(mem_ack),

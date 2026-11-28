@@ -18,6 +18,7 @@ module x16_bus #(
   output wire [7:0]  din,
   input  wire        we,
   input  wire        cyc,
+  input  wire        vpb_n,        // 0 = vector pull: the X16 glue forces ROM bank 0 (ROM banks > 0 have $AA in their vector bytes)
   // I/O
   output wire [4:0]  io_addr,
   output wire [7:0]  io_wdata,
@@ -63,7 +64,7 @@ wire [7:0] rb = ramb & RMASK;
 assign mem_we = we;
 assign mem_wdata = dout;
 wire [23:0] bram_addr = 24'h100000 + {3'd0, rb, 13'd0} + {11'd0, addr[12:0]};
-assign mem_addr = (addr[15:14] == 2'b11) ? {5'd0, romb, addr[13:0]} :     // ROM 0x000000 + romb*16K
+assign mem_addr = (addr[15:14] == 2'b11) ? {5'd0, vpb_n ? romb : 5'd0, addr[13:0]} :     // ROM 0x000000 + romb*16K
                   (addr[15:13] == 3'b101) ? bram_addr :                    // banked RAM 0x100000 + ramb*8K
                   {8'h08, addr};                                           // low RAM 0x080000
 
