@@ -13,6 +13,7 @@ module tb_x16_boot;
     end
     wire s_req_tgl, s_done_tgl, sw_req_tgl, sw_done_tgl; wire [19:0] s_req_line; wire [127:0] fill; wire [23:0] sw_req_addr; wire [7:0] sw_req_data;
     wire [3:0] vr, vg, vb; wire hs, vs, de, ls, fs; wire signed [15:0] ol, orr; wire ostb;
+    defparam m.vera.PALETTE_INIT = "../rtl/src/vera/palette_ram.mem"; // run scripts cd into sim/
     wire [15:0] dbg_addr; wire [31:0] dbg_dev, dbg_hit, dbg_miss;
     x16_machine m (.clk(clk), .reset(reset), .rst_mem(1'b0), .run(run), .cpu_sel(cpu_sel), .speed(speed), .hold(1'b0), .keys(64'd0),
         .pad1(16'd0), .pad2(16'd0), .dma_req_tgl(1'b0), .dma_addr(16'd0), .dma_we(1'b0), .dma_wdata(8'd0), .dma_rom(1'b0), .wbadd(11'd0),
