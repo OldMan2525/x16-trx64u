@@ -74,10 +74,13 @@ Parallel S batches: {2, 3, 6} then {4, 7, 8} then {5, 11-draft}.
   (~250-450 ms simulated; ~35 min wall per run). KERNAL I2C keyboard polling runs every frame (IRQ alive).
 - **VERA firmware warning** on screen: the vendored fvdhoef/vera-module reports a version below 0.3.1. Fix: vendor the current
   X16Community VERA firmware (or the matching version register) - next O/S task, small.
-- **65C816: crashes after the logo** (~210 ms): ROM bank 12, PC sits at $FFFE/$FFFF (vector/BRK loop?), no banner. The 65C02 path at
-  the same point is in bank 4 (BASIC). Next: trace the last 200 instructions before the first fetch from $FFxx with cpu_sel=1 and
-  compare with the 65C02 run; suspects: emulation-mode IRQ/BRK vectors, the 816 internal-cycle handling in x16_cpu/x16_bus, or a
-  KERNAL 816-only code path (it detects the 816 and uses native-mode routines) hitting an s816 bug.
+- **65C816 crash: root cause found (VPB).** Trace (`sim/tb_x16_boot.v +trace_from/+detect_from/+dbg_from`): at cycle 5004990 (~200 ms) the
+  816 fetches `STA $0107,X` at $FA9D (jsrfar in ROM bank 12 = BANNEX, called from BASIC's splash/CHROUT), an IRQ is taken before the
+  operand fetch (legal), pushes PC/P, then reads the vector at $FFFE/$FFFF **from the current ROM bank 12**, whose vector bytes are
+  the `$AA` fill -> PC=$AAAA, BRK. The real X16 glue forces ROM bank 0 during vector pulls (VPB; x16-rom README: "sets the hardware
+  ROM bank to 0 immediately before reading a ROM vector"; R44+ requires it). Fix: `x16_cpu` outputs `vpb_n` (816: VPB pin; 65C02, which
+  the vendored core has no pin for: read of $FFFA-$FFFF), `x16_bus` maps ROM bank 0 when `vpb_n=0`. The 65C02 only survived because its
+  IRQs so far hit bank 0 / luck: it had the same latent bug.
 
 ## 2. After it boots (v1.1)
 - [ ] SD card: VERA SPI -> an SD-card SPI responder that serves 512-byte sectors from an image in DDR2 (app streams `x16.img` /
