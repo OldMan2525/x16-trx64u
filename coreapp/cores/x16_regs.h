@@ -27,9 +27,9 @@
 #define X16_ROM_256K    262144u
 #define X16_ROM_512K    524288u
 
-// DDR2 window offsets (from 0x01000000): ROM 0, low RAM 0x80000 (64 KiB slot), banked RAM 0x100000 (2 MiB slot), frame buffers 0x400000.
-// 640 x 480 RGB565 = 1280 bytes per row, 614400 per picture; four buffers at a 1 MiB stride end at 0x800000. The frame writer must use exactly these.
-#define X16_W_FB        0x400000u
+// DDR2 window offsets (from 0x01000000): ROM 0, low RAM 0x80000 (64 KiB slot), banked RAM 0x100000 (2 MiB slot), frame buffers 0x900000 (= 0x01900000, fixed in x16_top.v).
+// 640 x 480 RGB565 = 1280 bytes per row, 614400 per picture; four buffers at a 1 MiB stride end at 0xD00000. The frame writer must use exactly these.
+#define X16_W_FB        0x900000u
 #define X16_FB_STRIDE_V 0x100000u
 
 #endif
