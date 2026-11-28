@@ -78,8 +78,8 @@ Parallel S batches: {2, 3, 6} then {4, 7, 8} then {5, 11-draft}.
   816 fetches `STA $0107,X` at $FA9D (jsrfar in ROM bank 12 = BANNEX, called from BASIC's splash/CHROUT), an IRQ is taken before the
   operand fetch (legal), pushes PC/P, then reads the vector at $FFFE/$FFFF **from the current ROM bank 12**, whose vector bytes are
   the `$AA` fill -> PC=$AAAA, BRK. The real X16 glue forces ROM bank 0 during vector pulls (VPB; x16-rom README: "sets the hardware
-  ROM bank to 0 immediately before reading a ROM vector"; R44+ requires it). Fix: `x16_cpu` outputs `vpb_n` (816: VPB pin; 65C02, which
-  the vendored core has no pin for: read of $FFFA-$FFFF), `x16_bus` maps ROM bank 0 when `vpb_n=0`. The 65C02 only survived because its
+  ROM bank to 0 immediately before reading a ROM vector"; R44+ requires it). Fix (verified against x16-emulator `vp6502()` = `memory_set_rom_bank(0)`: the bank stays 0 after the pull, while zp $01 still reads the old value, and the 816 IRQ entry `__irq_65c816_first` lives in ROM bank 0 at $F80A): `x16_cpu` outputs `vpb_n` (816: VPB pin; 65C02, which
+  the vendored core has no pin for: read of $FFFA-$FFFF), `x16_bus` maps ROM bank 0 for the pull, then clears the hardware `romb`; reads of $0001 return a shadow (`romb_sh`, last written value). Both CPUs now reach the BASIC banner at 450 ms in sim (cpu_sel=1 and 0; the 65C02 had the same latent bug, seen at ~255 ms with the new VERA firmware). The 65C02 only survived because its
   IRQs so far hit bank 0 / luck: it had the same latent bug.
 
 ## 2. After it boots (v1.1)
