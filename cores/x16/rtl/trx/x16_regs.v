@@ -1,0 +1,85 @@
+// x16_regs: the register block the app sees at its core window (cw_*, cpu_clk), shape of snes_regs.v. Outputs are crossed into
+// clk_m (m_*, 2-flop; multi-bit quasi-static values need two agreeing samples), status inputs (clk_m domain) are sampled the same way.
+//   000-003 ID      "X16 " (byte 0 = 'X')
+//   0A0 CTRL RW     b0 reset hold (1 after reset), b1 cpu_sel (0 = 65C02), b2 speed (0 = 8 MHz), b3 pause, b4 run (ROM loaded)
+//   0A4-0A5 WBADD RW  11 bit ROM window slot address (low byte, then bits 10:8 in the high byte)
+//   0B0-0B1 ADDR R   CPU address bus (a sample);  0B4-0B7 DEV_CYC R;  0B8-0BB N_HIT R;  0BC-0BF N_MISS R   (32 bit, byte 0 first;
+//                    reading byte 0 of a group snapshots it so the four bytes belong together)
+//   0F4-0F5 PAD1, 0F6-0F7 PAD2  RW  16 bit pad word; the low byte waits in a staging register, the write of the high byte commits.
+`timescale 1ns / 1ps
+module x16_regs (
+    input  wire        clk,                 // cpu_clk
+    input  wire        we,
+    input  wire        re,
+    input  wire [16:0] addr,
+    input  wire [7:0]  wdata,
+    output wire [7:0]  rdata,
+    output wire        ack,
+    input  wire        clk_m,
+    output wire        m_reset, m_cpu_sel, m_speed, m_hold, m_run,
+    output wire [10:0] m_wbadd,
+    output wire [15:0] m_pad1, m_pad2,
+    input  wire [15:0] st_addr,
+    input  wire [31:0] st_dev_cyc, st_hit, st_miss
+);
+    wire [3:0] page = addr[15:12];
+    wire [11:0] off = addr[11:0];
+    wire sel = !addr[16] && page == 4'h0;
+    reg [7:0] ctrl = 8'h01;
+    reg [10:0] wb = 11'd0;
+    reg [15:0] p1 = 16'd0, p2 = 16'd0; reg [7:0] s1 = 8'd0, s2 = 8'd0;
+    always @(posedge clk) if (we && sel) begin
+        case (off)
+            12'h0A0: ctrl <= wdata;
+            12'h0A4: wb[7:0] <= wdata;
+            12'h0A5: wb[10:8] <= wdata[2:0];
+            12'h0F4: s1 <= wdata;
+            12'h0F5: p1 <= {wdata, s1};
+            12'h0F6: s2 <= wdata;
+            12'h0F7: p2 <= {wdata, s2};
+            default: ;
+        endcase
+    end
+    // ---- cpu_clk -> clk_m: 2-flop for bits, two agreeing samples for words
+    reg [4:0] c_a = 5'd1, c_b = 5'd1;
+    always @(posedge clk_m) begin c_a <= {ctrl[4], ctrl[3], ctrl[2], ctrl[1], ctrl[0]}; c_b <= c_a; end
+    assign {m_run, m_hold, m_speed, m_cpu_sel, m_reset} = c_b;
+    reg [42:0] x_a = 0, x_b = 0, x_c = 0, x_v = 0;
+    always @(posedge clk_m) begin
+        x_a <= {wb, p1, p2}; x_b <= x_a; x_c <= x_b;
+        if (x_b == x_c) x_v <= x_b;
+    end
+    assign m_wbadd = x_v[42:32]; assign m_pad1 = x_v[31:16]; assign m_pad2 = x_v[15:0];
+    // ---- clk_m -> cpu_clk: status
+    reg [111:0] y_a = 0, y_b = 0, y_c = 0, y_v = 0;
+    always @(posedge clk) begin
+        y_a <= {st_addr, st_dev_cyc, st_hit, st_miss}; y_b <= y_a; y_c <= y_b;
+        if (y_b == y_c) y_v <= y_b;
+    end
+    reg [111:0] snap = 0;
+    reg [7:0] q = 8'd0; reg ack_r = 1'b0;
+    wire [31:0] v_miss = snap[31:0], v_hit = snap[63:32], v_dev = snap[95:64]; wire [15:0] v_addr = snap[111:96];
+    always @(posedge clk) begin
+        ack_r <= 1'b0;
+        if (re | we) ack_r <= 1'b1;
+        if (re) q <= 8'd0;
+        if (re && sel) begin
+            case (off)
+                12'h000: q <= "X"; 12'h001: q <= "1"; 12'h002: q <= "6"; 12'h003: q <= " ";
+                12'h0A0: q <= ctrl;
+                12'h0A4: q <= wb[7:0]; 12'h0A5: q <= {5'd0, wb[10:8]};
+                12'h0B0: begin snap[111:96] <= y_v[111:96]; q <= y_v[103:96]; end
+                12'h0B1: q <= v_addr[15:8];
+                12'h0B4: begin snap[95:64] <= y_v[95:64]; q <= y_v[71:64]; end
+                12'h0B5: q <= v_dev[15:8]; 12'h0B6: q <= v_dev[23:16]; 12'h0B7: q <= v_dev[31:24];
+                12'h0B8: begin snap[63:32] <= y_v[63:32]; q <= y_v[39:32]; end
+                12'h0B9: q <= v_hit[15:8]; 12'h0BA: q <= v_hit[23:16]; 12'h0BB: q <= v_hit[31:24];
+                12'h0BC: begin snap[31:0] <= y_v[31:0]; q <= y_v[7:0]; end
+                12'h0BD: q <= v_miss[15:8]; 12'h0BE: q <= v_miss[23:16]; 12'h0BF: q <= v_miss[31:24];
+                12'h0F4: q <= p1[7:0]; 12'h0F5: q <= p1[15:8]; 12'h0F6: q <= p2[7:0]; 12'h0F7: q <= p2[15:8];
+                default: ;
+            endcase
+        end
+    end
+    assign rdata = q; assign ack = ack_r;
+endmodule
