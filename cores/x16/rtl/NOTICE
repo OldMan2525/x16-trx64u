@@ -8,3 +8,4 @@ rtl/src/jt51      jotego/jt51 @ 2ca6601e6e69e1a3a529920506ee0657ccd30513, hdl/*.
 rtl/src/s816      copy of TRX64U-MultiCore 0.2.0 cores/c64scpu/cpu/*.vhd (MiSTer SNES P65C816 by srg320) - GPL-3.0
 rtl/src/via       copy of TRX64U-MultiCore 0.2.0 cores/pet/rtl/src/via6522.v (Thomas Skibo) - BSD-2
 The combined core is distributed under GPL-3.0. No ROM images are part of this repository.
+Changed: rtl/cpu65c02/cpu_65c02_x16.v = rtl/src/cpu65c02/cpu_65c02.v + rtl/cpu65c02-dimux.patch (DIMUX = DI; x16_cpu holds DI between enables).
