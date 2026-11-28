@@ -72,8 +72,13 @@ Parallel S batches: {2, 3, 6} then {4, 7, 8} then {5, 11-draft}.
 ## 1b. Boot results (2026-11-28, `sim/run_boot.sh rom.bin +maxms=450 +text=1`, user's 256 KB rom.bin, git fbe32a60)
 - **65C02: boots to BASIC** in simulation: logo, "**** COMMANDER X16 BASIC V2 ****", "512K HIGH RAM", "38655 BASIC BYTES FREE"
   (~250-450 ms simulated; ~35 min wall per run). KERNAL I2C keyboard polling runs every frame (IRQ alive).
-- **VERA firmware warning** on screen: the vendored fvdhoef/vera-module reports a version below 0.3.1. Fix: vendor the current
-  X16Community VERA firmware (or the matching version register) - next O/S task, small.
+- **VERA firmware warning**: fixed on branch x16-vera2. KERNAL (x16-rom bannex/splash.s) writes VERA_CTRL=$7E (DC_SEL=63) and reads
+  $9F29='V', $9F2A (major, nonzero = OK), else $9F2B>=3 minor and $9F2C != 3. Vendored X16Community/vera-module @ 6e8bea68
+  (VERA firmware 48.0.1, MIT) replaces fvdhoef fa40dbee; vera_x16 re-derived (x16-vera.patch regenerated, same ports).
+  New in that firmware: addr_data.v (VERA FX), mult_accum.v (iCE40 SB_MAC16 -> rtl/vera/mult_accum.v, bit-exact behavioural model
+  from yosys cells_sim), main_ram nibble write enables (rtl/vera/main_ram_bram.v, 8 x 32Kx4 lanes), 16-bit psg/pcm audio
+  (audio_x16 takes mix17[16:1]). tb_vera checks the version bytes. FX multiplier/accumulate is only bench-checked for the
+  version, not functionally (no FX test yet). Boot bench: see below once rerun.
 - **65C816: crashes after the logo** (~210 ms): ROM bank 12, PC sits at $FFFE/$FFFF (vector/BRK loop?), no banner. The 65C02 path at
   the same point is in bank 4 (BASIC). Next: trace the last 200 instructions before the first fetch from $FFxx with cpu_sel=1 and
   compare with the 65C02 run; suspects: emulation-mode IRQ/BRK vectors, the 816 internal-cycle handling in x16_cpu/x16_bus, or a
