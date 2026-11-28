@@ -1,0 +1,326 @@
+--- src/vera/top.v
++++ vera/vera_x16.v
+@@ -1,48 +1,50 @@
+ //`default_nettype none
+ 
+-module top(
+-    input  wire       clk25,
++module vera_x16 #(parameter PALETTE_INIT = "palette_ram.mem") (
++    input  wire       clk,           // 25 MHz
++    input  wire       rst_in,        // synchronous/async external reset (active high)
++
++    // Synchronous CPU port (all signals in clk domain)
++    input  wire [4:0] addr,
++    input  wire [7:0] wdata,
++    input  wire       wr,            // 1-clk strobe, end of CPU write cycle (addr/wdata valid)
++    input  wire       rd,            // 1-clk strobe, start of CPU read cycle (addr valid)
++    output wire [7:0] rdata,         // registered: valid 1 clk after rd, held until next rd
++    output wire       irq_n,
++
++    // Video (640x480, RGB444)
++    output wire [3:0] r,
++    output wire [3:0] g,
++    output wire [3:0] b,
++    output wire       hsync,
++    output wire       vsync,
++    output wire       de,
++    output wire       line_start,
++    output wire       frame_start,
++
++    // Audio (signed 16 bit, strobe at 48.828 kHz)
++    output wire signed [15:0] audio_l,
++    output wire signed [15:0] audio_r,
++    output wire       audio_strobe,
+ 
+-    // External bus interface
+-    input  wire       extbus_cs_n,   /* Chip select */
+-    input  wire       extbus_rd_n,   /* Read strobe */
+-    input  wire       extbus_wr_n,   /* Write strobe */
+-    input  wire [4:0] extbus_a,      /* Address */
+-    inout  wire [7:0] extbus_d,      /* Data (bi-directional) */
+-    output wire       extbus_irq_n,  /* IRQ */
+-
+-    // VGA interface
+-    output reg  [3:0] vga_r       /* synthesis syn_useioff = 1 */,
+-    output reg  [3:0] vga_g       /* synthesis syn_useioff = 1 */,
+-    output reg  [3:0] vga_b       /* synthesis syn_useioff = 1 */,
+-    output reg        vga_hsync   /* synthesis syn_useioff = 1 */,
+-    output reg        vga_vsync   /* synthesis syn_useioff = 1 */,
+-
+-    // SPI interface
++    // SPI (SD tied off in the top: miso = 1)
+     output wire       spi_sck,
+     output wire       spi_mosi,
+     input  wire       spi_miso,
+-    output wire       spi_ssel_n_sd,
+-
+-    // Audio output
+-    output wire       audio_lrck,
+-    output wire       audio_bck,
+-    output wire       audio_data);
++    output wire       spi_ssel_n_sd);
+ 
+     //////////////////////////////////////////////////////////////////////////
+     // Synchronize external asynchronous reset signal to clk25 domain
+     //////////////////////////////////////////////////////////////////////////
+     reg [7:0] por_cnt_r = 0;
+-    always @(posedge clk25) if (!por_cnt_r[7]) por_cnt_r <= por_cnt_r + 8'd1;
++    always @(posedge clk) if (!por_cnt_r[7]) por_cnt_r <= por_cnt_r + 8'd1;
+ 
+     wire reset;
+     reset_sync reset_sync_clk25(
+-        .async_rst_in(!por_cnt_r[7]),
+-        .clk(clk25),
++        .async_rst_in(!por_cnt_r[7] | rst_in),
++        .clk(clk),
+         .reset_out(reset));
+ 
+-    wire clk = clk25;
+-
+     //////////////////////////////////////////////////////////////////////////
+     // Bus accessible registers
+     //////////////////////////////////////////////////////////////////////////
+@@ -133,7 +135,7 @@
+     wire [7:0] spi_rxdata;
+ 
+     reg [7:0] rddata;
+-    always @* case (extbus_a)
++    always @* case (addr)
+         5'h00: rddata = vram_addr_select_r ? vram_addr_1_r[7:0] : vram_addr_0_r[7:0];
+         5'h01: rddata = vram_addr_select_r ? vram_addr_1_r[15:8] : vram_addr_0_r[15:8];
+         5'h02: rddata = vram_addr_select_r ? {vram_addr_incr_1_r, vram_addr_decr_1_r, 2'b0, vram_addr_1_r[16]} : {vram_addr_incr_0_r, vram_addr_decr_0_r, 2'b0, vram_addr_0_r[16]};
+@@ -198,42 +200,22 @@
+         5'h1F: rddata = {spi_busy, 4'b0, spi_autotx_r, spi_slow_r, spi_select_r};
+     endcase
+ 
+-    wire bus_read  = !extbus_cs_n &&  extbus_wr_n && !extbus_rd_n;
+-    wire bus_write = !extbus_cs_n && !extbus_wr_n;
+-    assign extbus_d = bus_read ? rddata : 8'bZ;
+-
+     wire [3:0] irq_enable = {irq_enable_audio_fifo_low_r, irq_enable_sprite_collision_r, irq_enable_line_r, irq_enable_vsync_r};
+     wire [3:0] irq_status = {audio_fifo_low,              irq_status_sprite_collision_r, irq_status_line_r, irq_status_vsync_r};
+ 
+-    assign extbus_irq_n = (irq_status & irq_enable) == 0;
+-
+-    // Capture address / write-data at end of write cycle
+-    reg [4:0] rdaddr_r;
+-    reg [4:0] wraddr_r;
+-    reg [7:0] wrdata_r;
+-
+-    always @(negedge bus_write) begin
+-        wrdata_r <= extbus_d;
+-    end
+-    always @(posedge bus_write) begin
+-        wraddr_r <= extbus_a;
+-    end
+-    always @(posedge bus_read) begin
+-        rdaddr_r <= extbus_a;
+-    end
+-
+-    // Synchronize read and write signals
+-    reg [2:0] bus_read_r;
+-    reg [2:0] bus_write_r;
+-    always @(posedge clk) begin
+-        bus_read_r  <= {bus_read_r[1:0], bus_read};
+-        bus_write_r <= {bus_write_r[1:0], bus_write};
+-    end
++    assign irq_n = (irq_status & irq_enable) == 0;
+ 
+-    wire do_read  = bus_read_r[2:1] == 2'b10;
+-    wire do_write = bus_write_r[2:1] == 2'b10;
+-    wire [4:0] access_addr = do_write ? wraddr_r : rdaddr_r;
+-    wire [7:0] write_data  = wrdata_r;
++    // Synchronous CPU port: strobes come straight from the machine (clk domain).
++    // rdata is registered at rd so it stays stable while side effects (auto-increment,
++    // fetch-ahead into DATA0/1) update the registers.
++    reg [7:0] rdata_r;
++    always @(posedge clk) if (rd) rdata_r <= rddata;
++    assign rdata = rdata_r;
++
++    wire do_read  = rd;
++    wire do_write = wr;
++    wire [4:0] access_addr = addr;
++    wire [7:0] write_data  = wdata;
+ 
+     // Decode increment value
+     wire [3:0] incr_regval = (access_addr == 5'h03) ? vram_addr_incr_0_r : vram_addr_incr_1_r;
+@@ -993,7 +975,7 @@
+     wire       next_frame;
+     wire       composer_display_current_field;
+ 
+-    wire       dc_interlaced = video_output_mode_r[1];
++    wire       dc_interlaced = 1'b0;
+ 
+     composer composer(
+         .rst(reset),
+@@ -1043,7 +1025,7 @@
+     wire  [7:0] palette_wridx   = ib_addr_r[8:1];
+     wire [15:0] palette_wrdata  = {2{ib_wrdata_r}};
+ 
+-    palette_ram palette_ram(
++    palette_ram #(.INIT_FILE(PALETTE_INIT)) palette_ram(
+         .rst_i(1'b0),
+         .wr_clk_i(clk),
+         .rd_clk_i(clk),
+@@ -1060,124 +1042,24 @@
+     //////////////////////////////////////////////////////////////////////////
+     // Composite video
+     //////////////////////////////////////////////////////////////////////////
+-    wire       video_composite_next_frame;
+-    wire       video_composite_next_line;
+-    wire       video_composite_display_next_pixel;
+-    wire       video_composite_vblank_pulse;
+-
+-    wire [5:0] video_composite_luma, video_composite_chroma;
+-    wire [3:0] video_rgb_r, video_rgb_g, video_rgb_b;
+-    wire       video_rgb_sync_n;
+-    wire [5:0] video_composite_chroma2 = chroma_disable_r ? 6'd0 : video_composite_chroma;
+-
+-    video_composite video_composite(
+-        .rst(reset),
+-        .clk(clk),
+-
+-        // Line buffer / palette interface
+-        .palette_rgb_data(palette_rgb_data[11:0]),
+-
+-        .next_frame(video_composite_next_frame),
+-        .next_line(video_composite_next_line),
+-        .next_pixel(video_composite_display_next_pixel),
+-        .vblank_pulse(video_composite_vblank_pulse),
+-        .current_field(composer_display_current_field),
+-
+-        // Composite interface
+-        .luma(video_composite_luma),
+-        .chroma(video_composite_chroma),
+-
+-        // RGB interface
+-        .rgb_r(video_rgb_r),
+-        .rgb_g(video_rgb_g),
+-        .rgb_b(video_rgb_b),
+-        .rgb_sync_n(video_rgb_sync_n));
+-
+-    //////////////////////////////////////////////////////////////////////////
+-    // VGA video
+-    //////////////////////////////////////////////////////////////////////////
+-    wire       video_vga_next_frame;
+-    wire       video_vga_next_line;
+-    wire       video_vga_display_next_pixel;
+-    wire       video_vga_vblank_pulse;
+-
+-    wire [3:0] video_vga_r, video_vga_g, video_vga_b;
+-    wire       video_vga_hsync, video_vga_vsync;
+-
+-    video_vga video_vga(
++    // VGA only (composite / modulator path dropped). video_output_mode_r stays readable.
++    video_vga_x16 video_vga(
+         .rst(reset),
+         .clk(clk),
+-
+-        // Palette interface
+         .palette_rgb_data(palette_rgb_data[11:0]),
++        .next_frame(next_frame),
++        .next_line(next_line),
++        .next_pixel(next_pixel),
++        .vblank_pulse(vblank_pulse),
++        .vga_r(r),
++        .vga_g(g),
++        .vga_b(b),
++        .vga_hsync(hsync),
++        .vga_vsync(vsync),
++        .de(de),
++        .line_start(line_start),
++        .frame_start(frame_start));
+ 
+-        .next_frame(video_vga_next_frame),
+-        .next_line(video_vga_next_line),
+-        .next_pixel(video_vga_display_next_pixel),
+-        .vblank_pulse(video_vga_vblank_pulse),
+-
+-        // VGA interface
+-        .vga_r(video_vga_r),
+-        .vga_g(video_vga_g),
+-        .vga_b(video_vga_b),
+-        .vga_hsync(video_vga_hsync),
+-        .vga_vsync(video_vga_vsync));
+-
+-    //////////////////////////////////////////////////////////////////////////
+-    // Video output selection
+-    //////////////////////////////////////////////////////////////////////////
+-    assign next_frame   = video_output_mode_r[1] ? video_composite_next_frame         : video_vga_next_frame;
+-    assign next_line    = video_output_mode_r[1] ? video_composite_next_line          : video_vga_next_line;
+-    assign next_pixel   = video_output_mode_r[1] ? video_composite_display_next_pixel : video_vga_display_next_pixel;
+-    assign vblank_pulse = video_output_mode_r[1] ? video_composite_vblank_pulse       : video_vga_vblank_pulse;
+-
+-    always @(posedge clk) case (video_output_mode_r)
+-        2'b01: begin
+-            vga_r     <= video_vga_r;
+-            vga_g     <= video_vga_g;
+-            vga_b     <= video_vga_b;
+-            vga_hsync <= video_vga_hsync;
+-            vga_vsync <= video_vga_vsync;
+-        end
+-
+-        2'b10: begin
+-            vga_r     <= video_composite_luma[5:2];
+-            vga_g     <= {video_composite_luma[1:0], video_composite_chroma2[5:4]};
+-            vga_b     <= video_composite_chroma2[3:0];
+-            vga_hsync <= 0;
+-            vga_vsync <= 0;
+-        end
+-
+-        2'b11: begin
+-            vga_r     <= video_rgb_r;
+-            vga_g     <= video_rgb_g;
+-            vga_b     <= video_rgb_b;
+-            vga_hsync <= video_rgb_sync_n;
+-            vga_vsync <= 0;
+-        end
+-
+-        default: begin
+-            vga_r     <= 0;
+-            vga_g     <= 0;
+-            vga_b     <= 0;
+-            vga_hsync <= 0;
+-            vga_vsync <= 0;
+-        end
+-    endcase
+-
+-    //////////////////////////////////////////////////////////////////////////
+-    // FPGA reconfiguration
+-    //////////////////////////////////////////////////////////////////////////
+-`ifndef __ICARUS__
+-    WARMBOOT warmboot(
+-        .S1(1'b0),
+-        .S0(1'b0),
+-        .BOOT(fpga_reconfigure_r));
+-`endif
+-
+-    //////////////////////////////////////////////////////////////////////////
+-    // SPI interface
+-    //////////////////////////////////////////////////////////////////////////
+     assign spi_ssel_n_sd = !spi_select_r;
+ 
+     spictrl spictrl(
+@@ -1202,7 +1084,7 @@
+     //////////////////////////////////////////////////////////////////////////
+     wire audio_write = (ib_addr_r[16:6] == 'b11111100111) && ib_do_access_r && ib_write_r;
+ 
+-    audio audio(
++    audio_x16 audio(
+         .rst(reset),
+         .clk(clk),
+ 
+@@ -1225,9 +1107,8 @@
+         .fifo_almost_empty(audio_fifo_low),
+         .fifo_empty(audio_fifo_empty),
+ 
+-        // I2S audio output
+-        .i2s_lrck(audio_lrck),
+-        .i2s_bck(audio_bck),
+-        .i2s_data(audio_data));
+-
++        // I2S audio output,
++        .left(audio_l),
++        .right(audio_r),
++        .strobe(audio_strobe));
+ endmodule
