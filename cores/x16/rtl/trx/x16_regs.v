@@ -1,6 +1,6 @@
 // x16_regs: the register block the app sees at its core window (cw_*, cpu_clk), shape of snes_regs.v. Outputs are crossed into
 // clk_m (m_*, 2-flop; multi-bit quasi-static values need two agreeing samples), status inputs (clk_m domain) are sampled the same way.
-//   000-003 ID      "X16 " (byte 0 = 'X')
+//   000-003 ID      "X16_" (byte 0 = 'X')
 //   0A0 CTRL RW     b0 reset hold (1 after reset), b1 cpu_sel (0 = 65C02), b2 speed (0 = 8 MHz), b3 pause, b4 run (ROM loaded)
 //   0A4-0A5 WBADD RW  11 bit ROM window slot address (low byte, then bits 10:8 in the high byte)
 //   0B0-0B1 ADDR R   CPU address bus (a sample);  0B4-0B7 DEV_CYC R;  0B8-0BB N_HIT R;  0BC-0BF N_MISS R   (32 bit, byte 0 first;
@@ -65,7 +65,7 @@ module x16_regs (
         if (re) q <= 8'd0;
         if (re && sel) begin
             case (off)
-                12'h000: q <= "X"; 12'h001: q <= "1"; 12'h002: q <= "6"; 12'h003: q <= " ";
+                12'h000: q <= "X"; 12'h001: q <= "1"; 12'h002: q <= "6"; 12'h003: q <= "_";
                 12'h0A0: q <= ctrl;
                 12'h0A4: q <= wb[7:0]; 12'h0A5: q <= {5'd0, wb[10:8]};
                 12'h0B0: begin snap[111:96] <= y_v[111:96]; q <= y_v[103:96]; end
