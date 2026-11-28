@@ -83,4 +83,31 @@ module tb_x16_boot;
             $write("\n");
         end
     end endtask
+    // +trace_from=<cycle> logs fetches to /tmp/x16_trace.txt; detector: first BRK ($00) fetch or fetch >=$FFFA -> dump last 300 lines, finish. +detect=0 disables, +detect_from=<cycle>
+    integer trace_from = -1, detect = 1, detect_from = 0, tf = 0, rp = 0, q;
+    reg [255:0] ring [0:299]; reg [31:0] ringc [0:299]; reg [23:0] ringa [0:299];
+    initial begin
+        if ($value$plusargs("trace_from=%d", trace_from)) tf = $fopen("/tmp/x16_trace.txt", "w");
+        if ($value$plusargs("detect=%d", detect)) ;
+        if ($value$plusargs("detect_from=%d", detect_from)) ;
+    end
+    reg [7:0] ring_op [0:299]; reg [15:0] ring_pc [0:299]; reg [7:0] ring_rb [0:299]; reg [7:0] ring_ra [0:299]; reg ring_e [0:299]; integer ring_cy [0:299]; reg stopped = 0;
+    always @(posedge clk) if (m.ce && m.cyc && m.sync && !m.reset && !stopped) begin
+        if (tf && cycn >= trace_from) $fdisplay(tf, "%0d pc=%04h op=%02h rb=%0d ra=%0d e=%b", cycn, m.addr, m.cpu_din, m.bus.romb, m.bus.ramb, m.e_flag);
+        ring_op[rp] <= m.cpu_din; ring_pc[rp] <= m.addr; ring_rb[rp] <= m.bus.romb; ring_ra[rp] <= m.bus.ramb; ring_e[rp] <= m.e_flag; ring_cy[rp] <= cycn;
+        rp <= (rp + 1) % 300;
+        if (detect && cycn >= detect_from && (m.cpu_din == 8'h00 || m.addr >= 16'hFFFA)) begin
+            stopped <= 1;
+            $display("DETECT cyc=%0d pc=%04h op=%02h rombank=%0d", cycn, m.addr, m.cpu_din, m.bus.romb);
+            for (q = 0; q < 300; q = q + 1) $display("T %0d pc=%04h op=%02h rb=%0d ra=%0d e=%b", ring_cy[(rp+q)%300], ring_pc[(rp+q)%300], ring_op[(rp+q)%300], ring_rb[(rp+q)%300], ring_ra[(rp+q)%300], ring_e[(rp+q)%300]);
+            $finish;
+        end
+    end
+    // +dbg_from=<cycle>: print every CPU clock-enable cycle for 80 cycles (816 signals)
+    integer dbg_from = -1, dbg_n = 0;
+    initial if ($value$plusargs("dbg_from=%d", dbg_from)) ;
+    always @(posedge clk) if (dbg_from >= 0 && cycn >= dbg_from && dbg_n < 80 && m.ce) begin
+        dbg_n <= dbg_n + 1;
+        $display("D %0d a=%06h din=%02h dout=%02h we=%b vpa=%b vda=%b vpb=%b e=%b", cycn, m.cpu.a16, m.cpu_din, m.cpu.do16, m.we, m.cpu.vpa16, m.cpu.vda16, m.cpu.vpb16, m.e_flag);
+    end
 endmodule
