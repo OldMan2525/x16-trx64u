@@ -1,7 +1,6 @@
-// Derived from src/vera/audio/audio.v: dacif/I2S removed. Outputs the PSG+PCM sum as
-// signed 16 bit (saturated from the 24-bit sum) with a strobe every 512 clk (48.828 kHz
-// at 25 MHz, the same rate the upstream dacif used). The scaling of the saturation
-// (no shift) is a guess: check against the real X16 loudness on first run.
+// Derived from src/vera/audio/audio.v (community 47/48): dacif/I2S removed. Outputs the PSG+PCM sum as
+// signed 16 bit with a strobe every 512 clk (48.828 kHz at 25 MHz, the same rate the upstream dacif used).
+// Upstream feeds dacif {mix17, 7'b0} (24 bit, MSB aligned); the 16 bit sample is its top 16 bits = mix17[16:1].
 module audio_x16(
     input  wire        rst, clk,
     input  wire  [5:0] attr_addr,
@@ -21,7 +20,7 @@ module audio_x16(
     always @(posedge clk or posedge rst) if (rst) div_r <= 0; else div_r <= div_r + 9'd1;
     wire next_sample = (div_r == 9'd0);
 
-    wire signed [22:0] psg_left, psg_right, pcm_left, pcm_right;
+    wire [15:0] psg_left, psg_right, pcm_left, pcm_right;
     psg psg(.rst(rst), .clk(clk), .attr_addr(attr_addr), .attr_wrdata(attr_wrdata),
         .attr_write(attr_write), .next_sample(next_sample),
         .left_audio(psg_left), .right_audio(psg_right));
@@ -31,14 +30,11 @@ module audio_x16(
         .fifo_full(fifo_full), .fifo_almost_empty(fifo_almost_empty), .fifo_empty(fifo_empty),
         .left_audio(pcm_left), .right_audio(pcm_right));
 
-    wire signed [23:0] ls = psg_left + pcm_left;
-    wire signed [23:0] rs = psg_right + pcm_right;
-    function signed [15:0] sat(input signed [23:0] v);
-        sat = (v > 24'sd32767) ? 16'sh7FFF : (v < -24'sd32768) ? 16'sh8000 : v[15:0];
-    endfunction
+    wire [16:0] mix_l = {psg_left[15],  psg_left}  + {pcm_left[15],  pcm_left};
+    wire [16:0] mix_r = {psg_right[15], psg_right} + {pcm_right[15], pcm_right};
     // latch the previous sample's outputs at next_sample (psg/pcm recompute afterwards)
     always @(posedge clk) begin
         strobe <= next_sample;
-        if (next_sample) begin left <= sat(ls); right <= sat(rs); end
+        if (next_sample) begin left <= mix_l[16:1]; right <= mix_r[16:1]; end
     end
 endmodule

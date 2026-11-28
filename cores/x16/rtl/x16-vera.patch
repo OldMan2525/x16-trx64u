@@ -1,7 +1,8 @@
 --- src/vera/top.v
 +++ vera/vera_x16.v
-@@ -1,48 +1,50 @@
- //`default_nettype none
+@@ -3,49 +3,51 @@
+ `define VERSION_MINOR 8'd0
+ `define VERSION_BUILD 8'd1
  
 -module top(
 -    input  wire       clk25,
@@ -80,7 +81,7 @@
      //////////////////////////////////////////////////////////////////////////
      // Bus accessible registers
      //////////////////////////////////////////////////////////////////////////
-@@ -133,7 +135,7 @@
+@@ -165,7 +167,7 @@
      wire [7:0] spi_rxdata;
  
      reg [7:0] rddata;
@@ -88,8 +89,8 @@
 +    always @* case (addr)
          5'h00: rddata = vram_addr_select_r ? vram_addr_1_r[7:0] : vram_addr_0_r[7:0];
          5'h01: rddata = vram_addr_select_r ? vram_addr_1_r[15:8] : vram_addr_0_r[15:8];
-         5'h02: rddata = vram_addr_select_r ? {vram_addr_incr_1_r, vram_addr_decr_1_r, 2'b0, vram_addr_1_r[16]} : {vram_addr_incr_0_r, vram_addr_decr_0_r, 2'b0, vram_addr_0_r[16]};
-@@ -198,42 +200,22 @@
+         5'h02: rddata = vram_addr_select_r
+@@ -235,37 +237,22 @@
          5'h1F: rddata = {spi_busy, 4'b0, spi_autotx_r, spi_slow_r, spi_select_r};
      endcase
  
@@ -97,16 +98,13 @@
 -    wire bus_write = !extbus_cs_n && !extbus_wr_n;
 -    assign extbus_d = bus_read ? rddata : 8'bZ;
 -
-     wire [3:0] irq_enable = {irq_enable_audio_fifo_low_r, irq_enable_sprite_collision_r, irq_enable_line_r, irq_enable_vsync_r};
-     wire [3:0] irq_status = {audio_fifo_low,              irq_status_sprite_collision_r, irq_status_line_r, irq_status_vsync_r};
- 
--    assign extbus_irq_n = (irq_status & irq_enable) == 0;
--
 -    // Capture address / write-data at end of write cycle
 -    reg [4:0] rdaddr_r;
 -    reg [4:0] wraddr_r;
 -    reg [7:0] wrdata_r;
--
++    wire [3:0] irq_enable = {irq_enable_audio_fifo_low_r, irq_enable_sprite_collision_r, irq_enable_line_r, irq_enable_vsync_r};
++    wire [3:0] irq_status = {audio_fifo_low,              irq_status_sprite_collision_r, irq_status_line_r, irq_status_vsync_r};
+ 
 -    always @(negedge bus_write) begin
 -        wrdata_r <= extbus_d;
 -    end
@@ -116,7 +114,8 @@
 -    always @(posedge bus_read) begin
 -        rdaddr_r <= extbus_a;
 -    end
--
++    assign irq_n = (irq_status & irq_enable) == 0;
+ 
 -    // Synchronize read and write signals
 -    reg [2:0] bus_read_r;
 -    reg [2:0] bus_write_r;
@@ -124,8 +123,7 @@
 -        bus_read_r  <= {bus_read_r[1:0], bus_read};
 -        bus_write_r <= {bus_write_r[1:0], bus_write};
 -    end
-+    assign irq_n = (irq_status & irq_enable) == 0;
- 
+-
 -    wire do_read  = bus_read_r[2:1] == 2'b10;
 -    wire do_write = bus_write_r[2:1] == 2'b10;
 -    wire [4:0] access_addr = do_write ? wraddr_r : rdaddr_r;
@@ -142,9 +140,9 @@
 +    wire [4:0] access_addr = addr;
 +    wire [7:0] write_data  = wdata;
  
-     // Decode increment value
-     wire [3:0] incr_regval = (access_addr == 5'h03) ? vram_addr_incr_0_r : vram_addr_incr_1_r;
-@@ -993,7 +975,7 @@
+     always @* begin
+         vram_addr_select_next            = vram_addr_select_r;
+@@ -944,7 +931,7 @@
      wire       next_frame;
      wire       composer_display_current_field;
  
@@ -153,7 +151,7 @@
  
      composer composer(
          .rst(reset),
-@@ -1043,7 +1025,7 @@
+@@ -994,7 +981,7 @@
      wire  [7:0] palette_wridx   = ib_addr_r[8:1];
      wire [15:0] palette_wrdata  = {2{ib_wrdata_r}};
  
@@ -162,9 +160,12 @@
          .rst_i(1'b0),
          .wr_clk_i(clk),
          .rd_clk_i(clk),
-@@ -1060,124 +1042,24 @@
+@@ -1009,136 +996,26 @@
+         .rd_data_o(palette_rgb_data));
+ 
      //////////////////////////////////////////////////////////////////////////
-     // Composite video
+-    // Composite video
++    // Video
      //////////////////////////////////////////////////////////////////////////
 -    wire       video_composite_next_frame;
 -    wire       video_composite_next_line;
@@ -174,6 +175,8 @@
 -    wire [5:0] video_composite_luma, video_composite_chroma;
 -    wire [3:0] video_rgb_r, video_rgb_g, video_rgb_b;
 -    wire       video_rgb_sync_n;
+-    wire       video_rgb_hsync;
+-    wire       video_rgb_vsync;
 -    wire [5:0] video_composite_chroma2 = chroma_disable_r ? 6'd0 : video_composite_chroma;
 -
 -    video_composite video_composite(
@@ -182,6 +185,7 @@
 -
 -        // Line buffer / palette interface
 -        .palette_rgb_data(palette_rgb_data[11:0]),
+-        .interlace(line_interlace_mode_r),
 -
 -        .next_frame(video_composite_next_frame),
 -        .next_line(video_composite_next_line),
@@ -197,7 +201,9 @@
 -        .rgb_r(video_rgb_r),
 -        .rgb_g(video_rgb_g),
 -        .rgb_b(video_rgb_b),
--        .rgb_sync_n(video_rgb_sync_n));
+-        .rgb_sync_n(video_rgb_sync_n),
+-        .rgb_hsync(video_rgb_hsync),
+-        .rgb_vsync(video_rgb_vsync));
 -
 -    //////////////////////////////////////////////////////////////////////////
 -    // VGA video
@@ -272,8 +278,13 @@
 -            vga_r     <= video_rgb_r;
 -            vga_g     <= video_rgb_g;
 -            vga_b     <= video_rgb_b;
--            vga_hsync <= video_rgb_sync_n;
--            vga_vsync <= 0;
+-            if (chroma_disable_r) begin
+-                vga_hsync <= video_rgb_hsync;
+-                vga_vsync <= video_rgb_vsync;
+-            end else begin
+-                vga_hsync <= video_rgb_sync_n;
+-                vga_vsync <= 1'b0;
+-            end
 -        end
 -
 -        default: begin
@@ -301,7 +312,7 @@
      assign spi_ssel_n_sd = !spi_select_r;
  
      spictrl spictrl(
-@@ -1202,7 +1084,7 @@
+@@ -1163,7 +1040,7 @@
      //////////////////////////////////////////////////////////////////////////
      wire audio_write = (ib_addr_r[16:6] == 'b11111100111) && ib_do_access_r && ib_write_r;
  
@@ -310,7 +321,7 @@
          .rst(reset),
          .clk(clk),
  
-@@ -1225,9 +1107,8 @@
+@@ -1186,18 +1063,9 @@
          .fifo_almost_empty(audio_fifo_low),
          .fifo_empty(audio_fifo_empty),
  
@@ -319,8 +330,17 @@
 -        .i2s_bck(audio_bck),
 -        .i2s_data(audio_data));
 -
+-
+-    //////////////////////////////////////////////////////////////////////////
+-    // IRQ
+-    //////////////////////////////////////////////////////////////////////////
+-    wire [3:0] irq_enable = {irq_enable_audio_fifo_low_r, irq_enable_sprite_collision_r, irq_enable_line_r, irq_enable_vsync_r};
+-    wire [3:0] irq_status = {audio_fifo_low,              irq_status_sprite_collision_r, irq_status_line_r, irq_status_vsync_r};
+-
+-    assign extbus_irq_n = (irq_status & irq_enable) == 0;
 +        // I2S audio output,
 +        .left(audio_l),
 +        .right(audio_r),
 +        .strobe(audio_strobe));
+ 
  endmodule

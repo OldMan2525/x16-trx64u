@@ -13,6 +13,7 @@ module tb_x16_boot;
     end
     wire s_req_tgl, s_done_tgl, sw_req_tgl, sw_done_tgl; wire [19:0] s_req_line; wire [127:0] fill; wire [23:0] sw_req_addr; wire [7:0] sw_req_data;
     wire [3:0] vr, vg, vb; wire hs, vs, de, ls, fs; wire signed [15:0] ol, orr; wire ostb;
+    defparam m.vera.PALETTE_INIT = "../rtl/src/vera/palette_ram.mem"; // run scripts cd into sim/
     wire [15:0] dbg_addr; wire [31:0] dbg_dev, dbg_hit, dbg_miss;
     x16_machine m (.clk(clk), .reset(reset), .rst_mem(1'b0), .run(run), .cpu_sel(cpu_sel), .speed(speed), .hold(1'b0), .keys(64'd0),
         .pad1(16'd0), .pad2(16'd0), .dma_req_tgl(1'b0), .dma_addr(16'd0), .dma_we(1'b0), .dma_wdata(8'd0), .dma_rom(1'b0), .wbadd(11'd0),
@@ -48,6 +49,11 @@ module tb_x16_boot;
         if ((cycn < 500000 ? cycn % 10000 : cycn % 250000) == 0 && cycn != 0) $display("%0t PC~%04h cyc=%0d rombank=%0d rambank=%0d miss=%0d dev=%0d", $time, m.addr, cycn, m.bus.romb, m.bus.ramb, dbg_miss, dbg_dev);
         if (d0_n >= 4000 && !done) begin done = 1; $display("SCREEN CLEAR: %0d DATA writes by %0t, VERA writes %0d", d0_n, $time, v_n); end
     end
+    // +tr0=us +tr1=us: log every CPU cycle (addr, R/W, dout/din, rom bank) in a time window (use TAIL=1000000 with run_boot.sh)
+    integer tr0 = -1, tr1 = -1;
+    initial begin if ($value$plusargs("tr0=%d", tr0)) ; if ($value$plusargs("tr1=%d", tr1)) ; end
+    always @(posedge clk) if (tr0 >= 0 && $time >= tr0 * 1000 && $time < tr1 * 1000 && m.ce)
+        $display("C %04h %s %02h/%02h rb=%0d", m.addr, m.we ? "W" : "R", m.cpu_dout, m.cpu_din, m.bus.romb);
     reg done = 0; integer go_on = 0; integer tn = 0;
     initial if ($value$plusargs("text=%d", go_on)) ;
     // +text=1: after the screen clear keep running to maxms and print the DATA0 bytes as screen codes (banner check)
@@ -64,12 +70,10 @@ module tb_x16_boot;
     function [7:0] vrb(input [16:0] b);
         reg [31:0] w;
         begin
-            case (b[16:15])
-                2'd0: w = m.vera.vram_if.main_ram.bank[0].mem[b[14:2]];
-                2'd1: w = m.vera.vram_if.main_ram.bank[1].mem[b[14:2]];
-                2'd2: w = m.vera.vram_if.main_ram.bank[2].mem[b[14:2]];
-                default: w = m.vera.vram_if.main_ram.bank[3].mem[b[14:2]];
-            endcase
+            w = {m.vera.vram_if.main_ram.lane[7].mem[b[16:2]], m.vera.vram_if.main_ram.lane[6].mem[b[16:2]],
+                 m.vera.vram_if.main_ram.lane[5].mem[b[16:2]], m.vera.vram_if.main_ram.lane[4].mem[b[16:2]],
+                 m.vera.vram_if.main_ram.lane[3].mem[b[16:2]], m.vera.vram_if.main_ram.lane[2].mem[b[16:2]],
+                 m.vera.vram_if.main_ram.lane[1].mem[b[16:2]], m.vera.vram_if.main_ram.lane[0].mem[b[16:2]]};
             vrb = w >> (8 * b[1:0]);
         end
     endfunction

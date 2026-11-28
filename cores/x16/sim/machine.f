@@ -40,7 +40,9 @@ gen/s816.v
 ../rtl/vera/palette_ram.v
 ../rtl/vera/video_vga_x16.v
 ../rtl/vera/audio_x16.v
+../rtl/vera/mult_accum.v
 ../rtl/src/vera/vram_if.v
+../rtl/src/vera/addr_data.v
 ../rtl/src/vera/reset_sync.v
 ../rtl/src/vera/spi/spictrl.v
 ../rtl/src/vera/audio/psg.v
