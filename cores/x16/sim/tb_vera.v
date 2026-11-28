@@ -90,6 +90,11 @@ module tb_vera;
         cpu_rd(11); check("ver minor", rv, 8'd0);
         cpu_rd(12); check("ver build", rv, 8'd1);
         cpu_wr(5, 8'h00);
+        // SPI: slow transfer must complete (busy clears) within 1500 clk
+        cpu_wr(31, 8'h02); cpu_wr(30, 8'hFF);
+        begin : spiw integer n; n = 0; cpu_rd(31); while (rv[7] && n < 300) begin cpu_rd(31); n = n + 1; end
+            check("spi busy clears", rv[7], 1'b0); end
+        cpu_wr(31, 8'h00);
         // wait for frame_start x3 while acknowledging
         while (frames_seen < f0 + 3) begin
             @(posedge clk);
