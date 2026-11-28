@@ -87,9 +87,9 @@ module tb_x16_boot;
             $write("\n");
         end
     end endtask
-    // +trace_from=<cycle> logs fetches to /tmp/x16_trace.txt; detector: first BRK ($00) fetch or fetch >=$FFFA -> dump last 300 lines, finish. +detect=0 disables, +detect_from=<cycle>
+    // +trace_from=<cycle> logs fetches to /tmp/x16_trace.txt; detector: first BRK ($00) fetch or fetch >=$FFFA -> dump last 300 lines, finish. off by default, +detect=1 enables, +detect_from=<cycle>
     integer dlo = 0, dhi = 0, dop = 0; initial begin if ($value$plusargs("dlo=%h", dlo)) ; if ($value$plusargs("dhi=%h", dhi)) ; if ($value$plusargs("dop=%h", dop)) ; end
-    integer trace_from = -1, detect = 1, detect_from = 0, tf = 0, rp = 0, q;
+    integer trace_from = -1, detect = 0, detect_from = 0, tf = 0, rp = 0, q;
     reg [255:0] ring [0:299]; reg [31:0] ringc [0:299]; reg [23:0] ringa [0:299];
     initial begin
         if ($value$plusargs("trace_from=%d", trace_from)) tf = $fopen("/tmp/x16_trace.txt", "w");
