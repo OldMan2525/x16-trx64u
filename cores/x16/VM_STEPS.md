@@ -6,7 +6,7 @@ Every command is copy/paste. One Vivado run at a time: before step 3 or 4 run
 ## 1. Put the overlay into the fork checkout (new branch)
 
 ```
-cd ~ && rm -rf ~/x16-trx64u && git clone -b x16-mono git@github.com:OldMan2525/x16-trx64u.git ~/x16-trx64u
+cd ~ && rm -rf ~/x16-trx64u && git clone -b main git@github.com:OldMan2525/x16-trx64u.git ~/x16-trx64u
 cd ~/TRX64U-MultiCore && git status --short | head -3 && git checkout -b x16-core
 rsync -a --delete ~/x16-trx64u/cores/x16/ ~/TRX64U-MultiCore/cores/x16/
 git add -A cores/x16 && git -c user.name=OldMan2525 -c user.email=noreply@users.noreply.github.com commit -q -m "x16: Commander X16 large core (mono build, overlay import)"
