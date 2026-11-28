@@ -1,0 +1,93 @@
+# Commander X16 for TRX64U-MultiCore: the plan
+
+Target: OldMan2525/TRX64U-MultiCore fork of release 0.2.0. This repository is an OVERLAY of that tree: every path here
+(`cores/x16/...`, later `coreapp/cores/x16*`) is the path it gets in the fork. Copy it over a checkout of the fork to build.
+Later the core moves to Alex's registry; until then it stays here.
+
+Status legend: [ ] open, [~] in progress, [x] done. Owner: **O** = Opus (architecture, integration, board debug),
+**S** = Sonnet 5.5 sub-agent (well-specified, bench-checked units). Every S step ends with an iverilog bench that passes
+and a commit on its own branch; O reviews and merges.
+
+## 0. Decisions (made 2026-11-28)
+
+| Topic | Decision | Why |
+|---|---|---|
+| Core class | **LARGE** (flat, `cores/x16/mono/`, `delivery = "cfw"`), modelled on `cores/snes/mono` and `cores/c64scpu/mono` | VERA's 128 KB VRAM alone is 32 RAMB36: over the 40-tile DFX budget |
+| id / name | `x16` / "Commander X16" | |
+| 65C02 | hoglet67/verilog-6502 `cpu_65c02.v` (Arlet core + Banks/Spittles 65C02 ext., permissive) | Verilog, small, RDY-held, async-memory style |
+| 65C816 | `s816_*` VHDL copied from `cores/c64scpu/cpu` (MiSTer P65C816, GPL-3.0), wrapper modelled on `cores/c64scpu/cpu65816_c64scpu.v` | already proven in this project |
+| CPU switch | both CPUs instantiated, `cpu_sel` register bit, sampled at reset; mux in `x16_cpu.v`. Setting "CPU: 65C02 / 65C816", WHEN_RESET | X16 board: the 816 is a socket swap, KERNAL detects it |
+| Speed | "Speed: 8 MHz / 10 MHz", WHEN_LIVE; NCO clock enable on the machine clock | |
+| Video | fvdhoef/vera-module (MIT), VGA path only (composite/modulator dropped), 640x480 RGB444 -> frame writer to DDR2 | |
+| VRAM | 128 KB in block RAM (replace iCE40 SPRAM `main_ram.v` with an inferred 4 x 32 KB BRAM, same port behaviour) | VERA timing needs 1-cycle VRAM |
+| Main memory | low RAM $0000-$9EFF (40 KB), banked RAM 512 KB ($A000-$BFFF, bank = $0000), ROM 512 KB ($C000-$FFFF, bank = $0001) all in DDR2 behind one cache borrowed from `cores/c64scpu/scpu_cache.v` + `c64scpu_ddrx.v`; CPU held (RDY / enable withheld) on a miss | BRAM is spent on VRAM; c64scpu proves the path |
+| FM | jotego/jt51 (GPL-3.0) at 3.579545 MHz enable, $9F40/$9F41 | |
+| VIA | Thomas Skibo `via6522.v` (BSD, from `cores/pet`) x2: VIA1 $9F00, VIA2 $9F10 | already in the tree |
+| Keyboard/mouse | SMC model: I2C slave $42 on VIA1 PA0 (SDA) / PA1 (SCL); C64U key matrix -> PS/2 set-2 scancode FIFO | X16 KERNAL reads the keyboard from the SMC over I2C |
+| Pads | USB pad service (skill 6d), PAD1/PAD2 words -> SNES-serial shift model on VIA1 PA (latch/clock/data lines as the X16 KERNAL `joystick_scan` expects) | user requirement |
+| SD card | v2 (see section 3) | not needed to boot to BASIC |
+| Licence | GPL-3.0 overall (jt51, s816); NOTICE lists every upstream commit + sha256 of pristine files (`rtl/SHA256SUMS.pristine`) | |
+
+Clocks: the machine domain `clk_m` = 25 MHz (VERA's native clock; cpu_clk 100 MHz / 4, by MMCM output if one is free in the mono top,
+else BUFR divide-4 + BUFG). The CPU, VIAs, jt51 enable, SMC, cache front side all run on `clk_m` with enables, so the CPU<->VERA bus is
+synchronous (VERA's `extbus_*` async strobes are replaced by a synchronous port: small patch, `rtl/x16-vera.patch`). CPU enable
+8 MHz = 8/25, 10 MHz = 10/25 by a 32-bit phase accumulator (trx-core-glue-patterns "NCO"). VGA timing at 25.000 vs 25.175 MHz gives
+59.5 Hz: fine, the picture goes through the DDR2 frame buffer and the host scaler.
+Unverified: whether the mono top has a free MMCM output (O checks in step 9).
+
+Memory map (CPU side, 16-bit; the 65C816's bank byte is ignored as on the X16 board, which decodes A0-A15 only):
+```
+$0000        RAM bank register (write: bank 0..63 for 512 KB; reads back)      -- also RAM
+$0001        ROM bank register (0..31)                                         -- also RAM
+$0002-$9EFF  low RAM (DDR2 via cache)
+$9F00-$9F0F  VIA1   $9F10-$9F1F VIA2   $9F20-$9F3F VERA   $9F40-$9F41 YM2151
+$9F42-$9FFF  open bus (expansion; reads $9F, the high address byte, like the board)
+$A000-$BFFF  banked RAM: DDR2 base_ram + bank*8K
+$C000-$FFFF  ROM: DDR2 base_rom + bank*16K (writes ignored)
+```
+DDR2 layout (byte offsets in the core's DDR2 region, away from the frame buffer): ROM 0x000000 (512 KB), low RAM 0x080000 (64 KB slot),
+banked RAM 0x100000 (2 MB slot, 512 KB used). App loads rom.bin through the ROM aperture with the WBADD slot trick (skill 6b), 64 x 8 KB;
+check whether 0.2.0's SNES path (`coreapp/cores/snes.cc`) has a bulk DDR2 loader that is better for 512 KB and reuse it if so.
+
+## 1. Steps to a core that boots to the BASIC prompt
+
+| # | Step | Owner | Bench / proof |
+|---|---|---|---|
+| 1 | [x] Vendor upstreams into `rtl/src`, sha256 of pristine files, this plan | O | — |
+| 2 | [ ] `rtl/trx/x16_cpu.v`: common bus wrapper around both CPUs (addr[15:0], dout, din, we, cyc valid, rdy/ce in, irq, nmi, reset, `cpu_sel`); 65C02 = cpu_65c02, 65C816 = s816_cpu (emulation mode after reset, VDA/VPA -> cyc; internal cycles take their slot but are not bus cycles) | S | `sim/tb_x16_cpu.v`: tiny ROM program (LDA/STA/JSR/RTS/BRA/STZ/PHX, an IRQ) run by both CPUs gives the same RAM result; with cpu_sel=1 an XCE/REP sequence runs native mode |
+| 3 | [ ] `rtl/trx/x16_clk.v`: NCO enables on clk_m: cpu_ce (8 or 10 MHz, `hold` input), via_ce (= cpu_ce: the VIA timers run at PHI2), ym_ce 3.579545 MHz | S | `sim/tb_x16_clk.v`: rates measured over 20 ms within 0.01 %, switch live |
+| 4 | [ ] `rtl/trx/x16_bus.v`: address decode, bank registers $0000/$0001, I/O select, open bus, read mux, the cache request side (req/addr24/we/wdata, ack -> releases the CPU) | S | `sim/tb_x16_bus.v` with a behavioural DDR2/cache model (copy idea of `cores/snes/sim/ddr2_model.v`): bank switching, ROM write ignored, I/O never goes to the cache |
+| 5 | [ ] Cache + DDR2: adapt `cores/c64scpu/scpu_cache.v` + `c64scpu_ddrx.v` to x16 (`x16_cache.v`, `x16_ddrx.v`), and the app ROM window (`x16_win.v`: dma_addr remap per skill 6b + WBADD) | S | bench: write via window, read back via CPU path; miss holds CPU; host address behaviour modelled (skill 8 last bullets) |
+| 6 | [ ] VERA adaptation: synchronous CPU port patch, `main_ram.v` -> BRAM 128 KB, drop composite/modulator/SPI-SD (tie-offs), expose RGB444 + hsync/vsync/de + audio samples (tap before `dacif`) | S | VERA's own `sim/tb.v` ported to iverilog, plus a bench that writes a tile and a palette entry and sees the pixel at the right x,y |
+| 7 | [ ] `x16_smc.v`: I2C slave ($42: keyboard scancode reg 0x07, mouse 0x21 returns none, reset/power regs accepted), driven from VIA1 PA0/PA1 open-drain model; `x16_keys.v`: C64U key matrix -> PS/2 set-2 make/break FIFO (map table, X16 layout) | S | bench with a bit-banged I2C master doing exactly what the KERNAL's `i2c_read_byte` does (check x16-rom `kernal/drivers/x16/i2c.s`) |
+| 8 | [ ] `x16_pad.v`: PAD1/PAD2 words (regs 0F4-0F7, skill 6d) -> SNES serial shift registers on the VIA1 joystick lines (check pins in x16-rom `kernal/drivers/x16/joystick.s`) | S | `sim/tb_x16_pad.v` |
+| 9 | [ ] Machine top `x16_machine.v` + glue: regs block (ID 'X16 ', ctrl: reset, cpu_sel, speed, pause, WBADD; status), pixw frame writer 640x480 (trx-core-glue-patterns "DDR2 frame writer"), audio mix VERA PSG/PCM + jt51 -> 48 kHz | O | `sim/tb_x16.v`: boots a real `rom.bin` (user supplies locally, never committed) to the first VERA writes; then to the screen-clear |
+| 10 | [ ] Mono build: `cores/x16/mono/` (core.toml, build.sh, build_mono.tcl, top.v diff) derived from `cores/snes/mono` by a generator script; `core_sources.tcl`; OOC synth util report: confirm LUT/BRAM fit (budget: VRAM 32 + VERA ~5 + cache 2 + jt51 1 + host) | O | synth check on the VM |
+| 11 | [ ] App: `coreapp/cores/x16.cc` + `x16_regs.h`, ROM spec `rom.bin` 512 KB (required), settings CPU / Speed / Pad map, pad tasks, video geometry 640x480 scale 1 centred (x0 640, y0 300) or scale 2 if the scaler allows; registration script per skill 6c (idempotent, tested on a clone of 0.2.0) | S (draft) + O (gates) | tests/coreapp groups |
+| 12 | [ ] Build on the VM (`build_core.sh x16`), board test, boot-debug order of skill section 8 | user + O | photo of the READY prompt |
+
+Dependencies: 2,3 independent; 4 needs 2's bus; 5 needs 4; 6, 7, 8 independent; 9 needs 2-8; 10 needs 9; 11 can start after 9's regs map.
+Parallel S batches: {2, 3, 6} then {4, 7, 8} then {5, 11-draft}.
+
+## 2. After it boots (v1.1)
+- [ ] SD card: VERA SPI -> an SD-card SPI responder that serves 512-byte sectors from an image in DDR2 (app streams `x16.img` /
+  `sdcard.img` from the stick into DDR2), later write-back. Gives HOSTFS-free LOAD/SAVE.
+- [ ] RTC/NVRAM ($6F on I2C, MCP7940N model) with the host's clock if the app exposes one.
+- [ ] Banked RAM size setting 512 KB / 1 MB / 2 MB.
+- [ ] Rockwell/WDC bit instructions (RMB/SMB/BBR/BBS) and WAI/STP in the 65C02 (the real X16 ships a WDC 65C02S); the ROM avoids them, some
+  programs do not. Patch the hoglet core or swap CPUs; bench against the 65C02 test suite (Klaus Dormann 65C02 extended opcodes test).
+- [ ] PS/2 mouse via the SMC from a USB mouse if the host offers one.
+
+## 3. Later: a fast mode (NOT now; only once the core runs)
+- [ ] Extra speed choices beyond 10 MHz (e.g. 16 / 20 MHz, or "max" = enable every clk_m cycle, 25 MHz, cache permitting).
+  Caveats: VERA bus timing (stays synchronous, fine), VIA timers must keep PHI2 = CPU rate (software timing depends on it), DDR2 miss
+  rate goes up. Menu word rule (skill 6c): the setting must NOT be called "Turbo" (forbidden by desc_check) - use "Fast" / speed values.
+- [ ] Possibly a faster 65C816 option borrowing the SuperCPU 20 MHz rate accumulator (`cores/c64scpu/scpu_mem.v`).
+
+## 4. Risks / unverified (to check on the first run)
+- BRAM budget of a flat build with 32 tiles of VRAM: confirm in step 10 before all glue is final. Fallback: VRAM 64 KB + a 64 KB DDR2-backed
+  half (most software uses < 64 KB VRAM) or drop the host overlay as c64scpu does (stub, -3.5 tiles).
+- KERNAL I2C timing against the SMC model (the real SMC clock-stretches).
+- VERA's `extbus` patch: read data latency must fit a CPU cycle at 10 MHz (2.5 clk_m cycles): reads use the registered rddata at the
+  start of the cycle; check against VERA sim.
+- 65C816 in the X16 KERNAL: emulation mode only until software switches; vectors at $FFE4.. come from ROM bank 0.
