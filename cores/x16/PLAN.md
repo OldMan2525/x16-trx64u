@@ -61,7 +61,7 @@ check whether 0.2.0's SNES path (`coreapp/cores/snes.cc`) has a bulk DDR2 loader
 | 6 | [x] VERA adaptation: synchronous CPU port patch, `main_ram.v` -> BRAM 128 KB, drop composite/modulator/SPI-SD (tie-offs), expose RGB444 + hsync/vsync/de + audio samples (tap before `dacif`) | S | VERA's own `sim/tb.v` ported to iverilog, plus a bench that writes a tile and a palette entry and sees the pixel at the right x,y |
 | 7 | [x] `x16_smc.v`: I2C slave ($42: keyboard scancode reg 0x07, mouse 0x21 returns none, reset/power regs accepted), driven from VIA1 PA0/PA1 open-drain model; `x16_keys.v`: C64U key matrix -> PS/2 set-2 make/break FIFO (map table, X16 layout) | S | bench with a bit-banged I2C master doing exactly what the KERNAL's `i2c_read_byte` does (check x16-rom `kernal/drivers/x16/i2c.s`) |
 | 8 | [x] `x16_pad.v`: PAD1/PAD2 words (regs 0F4-0F7, skill 6d) -> SNES serial shift registers on the VIA1 joystick lines (check pins in x16-rom `kernal/drivers/x16/joystick.s`) | S | `sim/tb_x16_pad.v` |
-| 9 | [~] Machine top `x16_machine.v` + glue: regs block (ID 'X16 ', ctrl: reset, cpu_sel, speed, pause, WBADD; status), pixw frame writer 640x480 (trx-core-glue-patterns "DDR2 frame writer"), audio mix VERA PSG/PCM + jt51 -> 48 kHz | O | `sim/tb_x16.v`: boots a real `rom.bin` (user supplies locally, never committed) to the first VERA writes; then to the screen-clear |
+| 9 | [x] Machine top `x16_machine.v` + glue: regs block (ID 'X16 ', ctrl: reset, cpu_sel, speed, pause, WBADD; status), pixw frame writer 640x480 (trx-core-glue-patterns "DDR2 frame writer"), audio mix VERA PSG/PCM + jt51 -> 48 kHz | O | `sim/tb_x16.v`: boots a real `rom.bin` (user supplies locally, never committed) to the first VERA writes; then to the screen-clear |
 | 10 | [ ] Mono build: `cores/x16/mono/` (core.toml, build.sh, build_mono.tcl, top.v diff) derived from `cores/snes/mono` by a generator script; `core_sources.tcl`; OOC synth util report: confirm LUT/BRAM fit (budget: VRAM 32 + VERA ~5 + cache 2 + jt51 1 + host) | O | synth check on the VM |
 | 11 | [ ] App: `coreapp/cores/x16.cc` + `x16_regs.h`, ROM spec `rom.bin` 512 KB (required), settings CPU / Speed / Pad map, pad tasks, video geometry 640x480 scale 1 centred (x0 640, y0 300) or scale 2 if the scaler allows; registration script per skill 6c (idempotent, tested on a clone of 0.2.0) | S (draft) + O (gates) | tests/coreapp groups |
 | 12 | [ ] Build on the VM (`build_core.sh x16`), board test, boot-debug order of skill section 8 | user + O | photo of the READY prompt |
@@ -94,6 +94,10 @@ Parallel S batches: {2, 3, 6} then {4, 7, 8} then {5, 11-draft}.
   ROM bank to 0 immediately before reading a ROM vector"; R44+ requires it). Fix (verified against x16-emulator `vp6502()` = `memory_set_rom_bank(0)`: the bank stays 0 after the pull, while zp $01 still reads the old value, and the 816 IRQ entry `__irq_65c816_first` lives in ROM bank 0 at $F80A): `x16_cpu` outputs `vpb_n` (816: VPB pin; 65C02, which
   the vendored core has no pin for: read of $FFFA-$FFFF), `x16_bus` maps ROM bank 0 for the pull, then clears the hardware `romb`; reads of $0001 return a shadow (`romb_sh`, last written value). Both CPUs now reach the BASIC banner at 450 ms in sim (cpu_sel=1 and 0; the 65C02 had the same latent bug, seen at ~255 ms with the new VERA firmware). The 65C02 only survived because its
   IRQs so far hit bank 0 / luck: it had the same latent bug.
+
+- **2026-11-28, main @ merge of x16-vera2 + x16-816fix: BOTH CPUs boot to `READY.`** (`run_boot.sh +maxms=600 +text=1`, user's rom.bin):
+  banner, 512K HIGH RAM, 38655 BASIC BYTES FREE, READY. - no VERA warning, no crash past the SD-card autoboot attempt.
+  Next: step 10 synth check on the VM (BRAM fit), then step 12.
 
 ## 2. After it boots (v1.1)
 - [ ] SD card: VERA SPI -> an SD-card SPI responder that serves 512-byte sectors from an image in DDR2 (app streams `x16.img` /
