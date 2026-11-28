@@ -69,6 +69,16 @@ check whether 0.2.0's SNES path (`coreapp/cores/snes.cc`) has a bulk DDR2 loader
 Dependencies: 2,3 independent; 4 needs 2's bus; 5 needs 4; 6, 7, 8 independent; 9 needs 2-8; 10 needs 9; 11 can start after 9's regs map.
 Parallel S batches: {2, 3, 6} then {4, 7, 8} then {5, 11-draft}.
 
+## 1b. Boot results (2026-11-28, `sim/run_boot.sh rom.bin +maxms=450 +text=1`, user's 256 KB rom.bin, git fbe32a60)
+- **65C02: boots to BASIC** in simulation: logo, "**** COMMANDER X16 BASIC V2 ****", "512K HIGH RAM", "38655 BASIC BYTES FREE"
+  (~250-450 ms simulated; ~35 min wall per run). KERNAL I2C keyboard polling runs every frame (IRQ alive).
+- **VERA firmware warning** on screen: the vendored fvdhoef/vera-module reports a version below 0.3.1. Fix: vendor the current
+  X16Community VERA firmware (or the matching version register) - next O/S task, small.
+- **65C816: crashes after the logo** (~210 ms): ROM bank 12, PC sits at $FFFE/$FFFF (vector/BRK loop?), no banner. The 65C02 path at
+  the same point is in bank 4 (BASIC). Next: trace the last 200 instructions before the first fetch from $FFxx with cpu_sel=1 and
+  compare with the 65C02 run; suspects: emulation-mode IRQ/BRK vectors, the 816 internal-cycle handling in x16_cpu/x16_bus, or a
+  KERNAL 816-only code path (it detects the 816 and uses native-mode routines) hitting an s816 bug.
+
 ## 2. After it boots (v1.1)
 - [ ] SD card: VERA SPI -> an SD-card SPI responder that serves 512-byte sectors from an image in DDR2 (app streams `x16.img` /
   `sdcard.img` from the stick into DDR2), later write-back. Gives HOSTFS-free LOAD/SAVE.
