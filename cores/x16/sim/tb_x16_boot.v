@@ -48,8 +48,39 @@ module tb_x16_boot;
         if ((cycn < 500000 ? cycn % 10000 : cycn % 250000) == 0 && cycn != 0) $display("%0t PC~%04h cyc=%0d rombank=%0d rambank=%0d miss=%0d dev=%0d", $time, m.addr, cycn, m.bus.romb, m.bus.ramb, dbg_miss, dbg_dev);
         if (d0_n >= 4000 && !done) begin done = 1; $display("SCREEN CLEAR: %0d DATA writes by %0t, VERA writes %0d", d0_n, $time, v_n); end
     end
-    reg done = 0;
-    always @(posedge clk) if (done || cycn >= maxms * 25000) begin
+    reg done = 0; integer go_on = 0; integer tn = 0;
+    initial if ($value$plusargs("text=%d", go_on)) ;
+    // +text=1: after the screen clear keep running to maxms and print the DATA0 bytes as screen codes (banner check)
+    always @(posedge clk) if (go_on && done && m.io_wr && m.vera_cs && m.io_addr == 5'd3 && tn < 200000) begin
+        tn = tn + 1;
+        if (m.io_wdata >= 8'h01 && m.io_wdata <= 8'h1A) $write("%c", m.io_wdata + 8'h40);
+        else if (m.io_wdata >= 8'h21 && m.io_wdata <= 8'h3F) $write("%c", m.io_wdata);
+    end
+    always @(posedge clk) if ((done && !go_on) || cycn >= maxms * 25000) begin
+        if (go_on) dump_screen;
         $display("END cyc=%0d vera_wr=%0d data_wr=%0d via=%0d i2c_start=%0d PC=%04h miss=%0d hit=%0d", cycn, v_n, d0_n, via_n, i2c_n, m.addr, dbg_miss, dbg_hit); $finish;
     end
+    // +text=1: dump the text screen (layer-1 map at VRAM $1B000, 128 tiles/row, 2 bytes per tile) as screen codes, 80x60 shown
+    function [7:0] vrb(input [16:0] b);
+        reg [31:0] w;
+        begin
+            case (b[16:15])
+                2'd0: w = m.vera.vram_if.main_ram.bank[0].mem[b[14:2]];
+                2'd1: w = m.vera.vram_if.main_ram.bank[1].mem[b[14:2]];
+                2'd2: w = m.vera.vram_if.main_ram.bank[2].mem[b[14:2]];
+                default: w = m.vera.vram_if.main_ram.bank[3].mem[b[14:2]];
+            endcase
+            vrb = w >> (8 * b[1:0]);
+        end
+    endfunction
+    task dump_screen; integer x, y; reg [7:0] c; begin
+        $display("---- screen (VRAM $1B000) ----");
+        for (y = 0; y < 30; y = y + 1) begin
+            for (x = 0; x < 80; x = x + 1) begin
+                c = vrb(17'h1B000 + y * 256 + x * 2);
+                if (c >= 8'h01 && c <= 8'h1A) $write("%c", c + 8'h40); else if (c >= 8'h20 && c <= 8'h3F) $write("%c", c); else $write(".");
+            end
+            $write("\n");
+        end
+    end endtask
 endmodule
