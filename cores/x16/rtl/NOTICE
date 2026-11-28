@@ -9,3 +9,4 @@ rtl/src/s816      copy of TRX64U-MultiCore 0.2.0 cores/c64scpu/cpu/*.vhd (MiSTer
 rtl/src/via       copy of TRX64U-MultiCore 0.2.0 cores/pet/rtl/src/via6522.v (Thomas Skibo) - BSD-2
 The combined core is distributed under GPL-3.0. No ROM images are part of this repository.
 Changed: rtl/cpu65c02/cpu_65c02_x16.v = rtl/src/cpu65c02/cpu_65c02.v + rtl/cpu65c02-dimux.patch (DIMUX = DI; x16_cpu holds DI between enables).
+Changed: rtl/trx/x16_bus.v / x16_cpu.v: VPB model (vector pull forces ROM bank 0, hardware bank left at 0, $01 shadow) - own code, not in rtl/src.

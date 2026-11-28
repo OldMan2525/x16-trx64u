@@ -84,6 +84,7 @@ module tb_x16_boot;
         end
     end endtask
     // +trace_from=<cycle> logs fetches to /tmp/x16_trace.txt; detector: first BRK ($00) fetch or fetch >=$FFFA -> dump last 300 lines, finish. +detect=0 disables, +detect_from=<cycle>
+    integer dlo = 0, dhi = 0, dop = 0; initial begin if ($value$plusargs("dlo=%h", dlo)) ; if ($value$plusargs("dhi=%h", dhi)) ; if ($value$plusargs("dop=%h", dop)) ; end
     integer trace_from = -1, detect = 1, detect_from = 0, tf = 0, rp = 0, q;
     reg [255:0] ring [0:299]; reg [31:0] ringc [0:299]; reg [23:0] ringa [0:299];
     initial begin
@@ -96,7 +97,7 @@ module tb_x16_boot;
         if (tf && cycn >= trace_from) $fdisplay(tf, "%0d pc=%04h op=%02h rb=%0d ra=%0d e=%b", cycn, m.addr, m.cpu_din, m.bus.romb, m.bus.ramb, m.e_flag);
         ring_op[rp] <= m.cpu_din; ring_pc[rp] <= m.addr; ring_rb[rp] <= m.bus.romb; ring_ra[rp] <= m.bus.ramb; ring_e[rp] <= m.e_flag; ring_cy[rp] <= cycn;
         rp <= (rp + 1) % 300;
-        if (detect && cycn >= detect_from && (m.cpu_din == 8'h00 || m.addr >= 16'hFFFA)) begin
+        if (detect && cycn >= detect_from && (m.cpu_din == 8'h00 || m.addr >= 16'hFFFA || (dlo != 0 && m.addr >= dlo && m.addr < dhi && m.cpu_din == dop))) begin
             stopped <= 1;
             $display("DETECT cyc=%0d pc=%04h op=%02h rombank=%0d", cycn, m.addr, m.cpu_din, m.bus.romb);
             for (q = 0; q < 300; q = q + 1) $display("T %0d pc=%04h op=%02h rb=%0d ra=%0d e=%b", ring_cy[(rp+q)%300], ring_pc[(rp+q)%300], ring_op[(rp+q)%300], ring_rb[(rp+q)%300], ring_ra[(rp+q)%300], ring_e[(rp+q)%300]);
