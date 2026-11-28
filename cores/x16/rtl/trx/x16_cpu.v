@@ -14,7 +14,8 @@ module x16_cpu (
   output wire        we,
   output wire        cyc,         // 1 = real bus cycle (816 internal cycles: 0)
   output wire        sync,        // opcode fetch (816: VPA&VDA)
-  output wire        e_flag       // 816 emulation flag (1 for the 65C02)
+  output wire        e_flag,      // 816 emulation flag (1 for the 65C02)
+  output wire        vpb_n        // 0 = vector pull (816: VPB pin; 65C02 has none: read of $FFFA-$FFFF)
 );
 reg sel_q = 1'b0;
 always @(posedge clk) if (reset) sel_q <= cpu_sel;
@@ -40,5 +41,6 @@ assign dout   = sel_q ? do16 : do02;
 assign we     = sel_q ? (!rwn16 & (vda16 | vpa16)) : we02;
 assign cyc    = sel_q ? (vda16 | vpa16) : 1'b1;
 assign sync   = sel_q ? (vda16 & vpa16) : sync02;
+assign vpb_n  = sel_q ? vpb16 : !(ab02[15:3] == 13'h1FFF && ab02[2:1] != 2'b00 && !we02);
 assign e_flag = sel_q ? e16 : 1'b1;
 endmodule

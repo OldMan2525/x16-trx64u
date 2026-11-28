@@ -18,6 +18,7 @@ module x16_bus #(
   output wire [7:0]  din,
   input  wire        we,
   input  wire        cyc,
+  input  wire        vpb_n,        // 0 = vector pull: the X16 glue forces ROM bank 0 (ROM banks > 0 have $AA in their vector bytes)
   // I/O
   output wire [4:0]  io_addr,
   output wire [7:0]  io_wdata,
@@ -36,6 +37,7 @@ module x16_bus #(
 );
 reg [7:0] ramb = 8'd0;
 reg [4:0] romb = 5'd0;
+reg [4:0] romb_sh = 5'd0;   // last value written to $0001 (what zp $01 reads back); romb itself is cleared by a vector pull (VPB)
 reg pend = 1'b0, go = 1'b0, ce_r = 1'b0;
 reg [7:0] rd_q = 8'h9F;
 
@@ -63,17 +65,17 @@ wire [7:0] rb = ramb & RMASK;
 assign mem_we = we;
 assign mem_wdata = dout;
 wire [23:0] bram_addr = 24'h100000 + {3'd0, rb, 13'd0} + {11'd0, addr[12:0]};
-assign mem_addr = (addr[15:14] == 2'b11) ? {5'd0, romb, addr[13:0]} :     // ROM 0x000000 + romb*16K
+assign mem_addr = (addr[15:14] == 2'b11) ? {5'd0, vpb_n ? romb : 5'd0, addr[13:0]} :     // ROM 0x000000 + romb*16K
                   (addr[15:13] == 3'b101) ? bram_addr :                    // banked RAM 0x100000 + ramb*8K
                   {8'h08, addr};                                           // low RAM 0x080000
 
-assign din = a_reg ? (addr[0] ? {3'b000, romb} : ramb) :
+assign din = a_reg ? (addr[0] ? {3'b000, romb_sh} : ramb) :
              a_io  ? (via1_cs ? via1_rdata : via2_cs ? via2_rdata : vera_cs ? vera_rdata : ym_cs ? ym_rdata : 8'h9F) :
              rd_q;
 
 always @(posedge clk) begin
   if (reset) begin
-    ramb <= 8'd0; romb <= 5'd0; pend <= 1'b0; go <= 1'b0; ce_r <= 1'b0; mem_req <= 1'b0; dev_cyc <= 32'd0;
+    ramb <= 8'd0; romb <= 5'd0; romb_sh <= 5'd0; pend <= 1'b0; go <= 1'b0; ce_r <= 1'b0; mem_req <= 1'b0; dev_cyc <= 32'd0;
   end else begin
     if (cpu_ce_nco & (pend | ce_r)) dev_cyc <= dev_cyc + 1'b1;
     ce_r <= ce_n;
@@ -81,8 +83,9 @@ always @(posedge clk) begin
     if (ce_n) go <= 1'b0;
     if (mem_start) mem_req <= 1'b1;
     if (mem_req & mem_ack) begin mem_req <= 1'b0; go <= 1'b1; rd_q <= mem_rdata; end
+    if (ce_r & cyc & !vpb_n) romb <= 5'd0;   // X16 glue: a vector pull leaves the hardware ROM bank at 0 (old value stays readable at $01)
     if (ce_r & we & cyc & a_reg) begin
-      if (addr[0]) romb <= dout[4:0]; else ramb <= dout;
+      if (addr[0]) begin romb <= dout[4:0]; romb_sh <= dout[4:0]; end else ramb <= dout;
     end
   end
 end
