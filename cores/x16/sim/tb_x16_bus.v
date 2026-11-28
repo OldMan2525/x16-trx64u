@@ -1,0 +1,103 @@
+// x16_bus bench: x16_cpu + x16_clk + x16_bus + memory model (random 0-12 clock ack latency) + dummy IO device at $9F20.
+`timescale 1ns/1ps
+module tb_x16_bus;
+reg clk = 0; always #20 clk = ~clk;       // 25 MHz
+reg reset = 1, cpu_sel = 0, speed = 0;
+wire cpu_ce_nco, ym_ce, ce;
+wire [15:0] addr; wire [7:0] dout, din; wire we, cyc, sync, e_flag;
+x16_clk clkgen (.clk(clk), .reset(reset), .speed(speed), .hold(1'b0), .cpu_ce(cpu_ce_nco), .ym_ce(ym_ce));
+x16_cpu cpu (.clk(clk), .ce(ce), .reset(reset), .cpu_sel(cpu_sel), .irq_n(1'b1), .nmi_n(1'b1),
+  .addr(addr), .dout(dout), .din(din), .we(we), .cyc(cyc), .sync(sync), .e_flag(e_flag));
+wire [4:0] io_addr; wire [7:0] io_wdata; wire io_wr, io_rd, via1_cs, via2_cs, vera_cs, ym_cs;
+reg [7:0] dev;                     // dummy device at $9F20 (register echo)
+wire mem_req, mem_we, mem_ack; wire [23:0] mem_addr; wire [7:0] mem_wdata, mem_rdata; wire [31:0] dev_cyc;
+x16_bus bus (.clk(clk), .reset(reset), .cpu_ce_nco(cpu_ce_nco), .mem_ready(1'b1), .ce(ce), .addr(addr), .dout(dout), .din(din),
+  .we(we), .cyc(cyc), .io_addr(io_addr), .io_wdata(io_wdata), .io_wr(io_wr), .io_rd(io_rd),
+  .via1_cs(via1_cs), .via2_cs(via2_cs), .vera_cs(vera_cs), .ym_cs(ym_cs),
+  .via1_rdata(8'h00), .via2_rdata(8'h00), .vera_rdata(dev), .ym_rdata(8'h00),
+  .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_ack(mem_ack),
+  .dev_cyc(dev_cyc));
+
+// memory model
+reg [7:0] mem [0:(1<<21)-1];
+reg ack_r = 0; reg [7:0] rd_r; integer lat = -1;
+assign mem_ack = ack_r; assign mem_rdata = rd_r;
+integer seed = 7, bad_mem = 0;
+always @(posedge clk) begin
+  ack_r <= 0;
+  if (mem_req && !ack_r && lat < 0) lat = $urandom(seed) % 13;
+  else if (lat > 0) lat = lat - 1;
+  if (lat == 0 && mem_req && !ack_r) begin
+    if (mem_we) mem[mem_addr] <= mem_wdata; else rd_r <= mem[mem_addr];
+    ack_r <= 1; lat = -1;
+  end
+  if (mem_req && addr[15:8] == 8'h9F) bad_mem = bad_mem + 1;   // IO must never reach the memory
+end
+// dummy device: counts strobes (exactly one per CPU access)
+integer nwr = 0, nrd = 0, nwr_all = 0, nrd_all = 0;
+always @(posedge clk) begin
+  if (io_wr) begin nwr_all = nwr_all + 1; if (vera_cs && io_addr == 5'h00) begin dev <= io_wdata; nwr = nwr + 1; end end
+  if (io_rd) begin nrd_all = nrd_all + 1; if (vera_cs && io_addr == 5'h00) nrd = nrd + 1; end
+end
+
+// tiny assembler: program at $C000 of ROM bank 0 (mem offset = a - $C000)
+integer pc;
+task e(input [7:0] b); begin mem[pc] = b; pc = pc + 1; end endtask
+task lda_i(input [7:0] v); begin e(8'hA9); e(v); end endtask
+task sta_a(input [15:0] a); begin e(8'h8D); e(a[7:0]); e(a[15:8]); end endtask
+task lda_a(input [15:0] a); begin e(8'hAD); e(a[7:0]); e(a[15:8]); end endtask
+task chk(input [7:0] v);   // CMP #v; BEQ +3; JMP FAIL($C800)
+  begin e(8'hC9); e(v); e(8'hF0); e(8'h03); e(8'h4C); e(8'h00); e(8'hC8); end endtask
+task program; integer i; begin
+  for (i = 0; i < 65536; i = i + 1) mem[i] = 8'hEA;
+  mem[16'h3FFC] = 8'h00; mem[16'h3FFD] = 8'hC0;                                  // reset vector -> $C000
+  mem[16'h0800] = 8'h4C; mem[16'h0801] = 8'h00; mem[16'h0802] = 8'hC8;           // FAIL: JMP $C800
+  mem[16'h0900] = 8'h4C; mem[16'h0901] = 8'h00; mem[16'h0902] = 8'hC9;           // PASS: JMP $C900
+  mem[16'h0700] = 8'hB0;                                                         // ROM bank 0 $C700 = $B0
+  mem[19'h4700] = 8'hB1;                                                         // ROM bank 1 $C700 = $B1
+  pc = 0;
+  lda_i(1); sta_a(16'h0000);               // RAM bank = 1
+  lda_a(16'h0000); chk(1);                 // reads back
+  lda_i(8'h11); sta_a(16'hA000);           // bank1[$A000] = $11
+  lda_i(2); sta_a(16'h0000);               // RAM bank = 2
+  lda_i(8'h22); sta_a(16'hA000);           // bank2[$A000] = $22
+  lda_a(16'hA000); chk(8'h22);
+  lda_i(1); sta_a(16'h0000);
+  lda_a(16'hA000); chk(8'h11);             // banks differ
+  lda_i(8'h7F); sta_a(16'h0010); lda_a(16'h0010); chk(8'h7F);   // low RAM
+  lda_i(1); sta_a(16'h0001);               // ROM bank = 1: next fetch comes from bank 1 at this same address:
+  // bank 1 holds (at this address): LDA $C700; STA $0020; LDA #0; STA $0001  (10 bytes)
+  begin : b1
+    integer q; q = pc;
+    pc = 19'h4000 + q;
+    lda_a(16'hC700); e(8'h85); e(8'h20); lda_i(0); sta_a(16'h0001);
+    pc = q + 10;
+  end
+  lda_a(16'h0001); chk(0);                 // ROM bank back to 0
+  e(8'hA5); e(8'h20); chk(8'hB1);          // LDA $20: value read from bank 1
+  lda_i(8'h55); sta_a(16'hC700);           // write to ROM space
+  lda_a(16'hC700); chk(8'hB0);             // unchanged
+  lda_i(8'hA5); sta_a(16'h9F20);           // IO device
+  lda_a(16'h9F20); chk(8'hA5);
+  lda_a(16'h9F50); chk(8'h9F);             // open bus
+  e(8'h4C); e(8'h00); e(8'hC9);            // JMP PASS
+end endtask
+
+integer errs = 0, t;
+task run(input sel, input spd); begin
+   program; nwr = 0; nrd = 0; nwr_all = 0; nrd_all = 0; bad_mem = 0; dev = 0;
+  cpu_sel = sel; speed = spd; reset = 1; repeat (10) @(posedge clk); reset = 0;
+  t = 0;
+  while (t < 20000 && !(addr[15:8] == 8'hC9 || addr[15:8] == 8'hC8)) begin @(posedge clk); t = t + 1; end
+  repeat (20) @(posedge clk);
+  if (addr[15:8] != 8'hC9 || nwr != 1 || nrd != 1 || nwr_all != 1 || nrd_all != 2 || bad_mem != 0) begin
+    errs = errs + 1;
+    $display("FAIL sel=%0d spd=%0d addr=%h t=%0d nwr=%0d/%0d nrd=%0d/%0d bad_mem=%0d", sel, spd, addr, t, nwr, nwr_all, nrd, nrd_all, bad_mem);
+  end else $display("ok   sel=%0d spd=%0d reached PASS after %0d clk, dev_cyc=%0d", sel, spd, t, dev_cyc);
+end endtask
+initial begin 
+  run(0, 0); run(0, 1); run(1, 0); run(1, 1);
+  if (errs == 0) $display("PASS"); else $display("FAIL (%0d)", errs);
+  $finish;
+end
+endmodule
