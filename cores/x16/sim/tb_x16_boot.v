@@ -1,0 +1,55 @@
+// step 9 boot bench: x16_machine + x16_ddrx + DDR2 model, ROM region preloaded from rom/rom.hex (sim/mkrom.py).
+// +cpu_sel=N  +speed=N  +maxms=N (simulated ms)  +vlog=N (VERA writes logged)
+`timescale 1ns / 1ps
+module tb_x16_boot;
+    reg clk = 0, ui = 0; always #20 clk = ~clk; always #6.667 ui = ~ui;
+    reg reset = 1, run = 0; reg cpu_sel = 0, speed = 1;
+    integer maxms = 20, vlog = 200, v_n = 0, via_n = 0, i2c_n = 0, d0_n = 0, cycn = 0, k;
+    initial begin
+        if ($value$plusargs("cpu_sel=%d", k)) cpu_sel = k;
+        if ($value$plusargs("speed=%d", k)) speed = k;
+        if ($value$plusargs("maxms=%d", maxms)) ;
+        if ($value$plusargs("vlog=%d", vlog)) ;
+    end
+    wire s_req_tgl, s_done_tgl, sw_req_tgl, sw_done_tgl; wire [19:0] s_req_line; wire [127:0] fill; wire [23:0] sw_req_addr; wire [7:0] sw_req_data;
+    wire [3:0] vr, vg, vb; wire hs, vs, de, ls, fs; wire signed [15:0] ol, orr; wire ostb;
+    wire [15:0] dbg_addr; wire [31:0] dbg_dev, dbg_hit, dbg_miss;
+    x16_machine m (.clk(clk), .reset(reset), .rst_mem(1'b0), .run(run), .cpu_sel(cpu_sel), .speed(speed), .hold(1'b0), .keys(64'd0),
+        .pad1(16'd0), .pad2(16'd0), .dma_req_tgl(1'b0), .dma_addr(16'd0), .dma_we(1'b0), .dma_wdata(8'd0), .dma_rom(1'b0), .wbadd(11'd0),
+        .dma_done_tgl(), .dma_rdata(), .s_req_tgl(s_req_tgl), .s_req_line(s_req_line), .s_done_tgl(s_done_tgl), .fill(fill),
+        .sw_req_tgl(sw_req_tgl), .sw_req_addr(sw_req_addr), .sw_req_data(sw_req_data), .sw_done_tgl(sw_done_tgl),
+        .vr(vr), .vg(vg), .vb(vb), .hsync(hs), .vsync(vs), .de(de), .line_start(ls), .frame_start(fs), .out_l(ol), .out_r(orr), .out_strobe(ostb),
+        .dbg_addr(dbg_addr), .dbg_dev_cyc(dbg_dev), .dbg_hit(dbg_hit), .dbg_miss(dbg_miss));
+    wire owns, e_en, e_rdy, e_wren, e_rdv; wire [2:0] e_cmd; wire [26:0] e_addr; wire [127:0] e_wd, e_rd; wire [15:0] e_mask;
+    x16_ddrx ddrx (.ui_clk(ui), .ui_rst(1'b0), .s_req_tgl(s_req_tgl), .s_req_line(s_req_line), .s_done_tgl(s_done_tgl),
+        .sw_req_tgl(sw_req_tgl), .sw_req_addr(sw_req_addr), .sw_req_data(sw_req_data), .sw_done_tgl(sw_done_tgl), .fill(fill),
+        .owns(owns), .en(e_en), .cmd(e_cmd), .addr(e_addr), .wdata(e_wd), .wmask(e_mask), .wren(e_wren), .rdy(e_rdy), .rd_valid(e_rdv), .rd_data(e_rd));
+    snes_ddr2c #(.BASE(32'h01000000)) ddr (.ui_clk(ui), .c_addr(e_addr), .c_cmd(e_cmd), .c_en(e_en), .c_rdy(e_rdy), .c_wdf_data(e_wd),
+        .c_wdf_mask(e_mask), .c_wdf_wren(e_wren), .c_rd_data(e_rd), .c_rd_valid(e_rdv));
+    initial begin
+        $readmemh("rom/rom.hex", ddr.mem, 0, 32767);
+        repeat (20) @(posedge clk); reset <= 0; run <= 1;
+    end
+    // logs
+    reg sda_q = 1, scl_q = 1;
+    always @(posedge clk) begin
+        cycn <= cycn + 1;
+        if (m.io_wr & m.vera_cs) begin
+            if (m.io_addr[4:0] == 5'h03 || m.io_addr[4:0] == 5'h04) d0_n <= d0_n + 1;
+            if (v_n < vlog) $display("%0t VERA wr %02h <= %02h  (pc~%04h)", $time, 5'h1F & (m.io_addr), m.io_wdata, m.addr);
+            v_n <= v_n + 1;
+        end
+        if (m.io_wr & m.via1_cs & via_n < 40) begin via_n <= via_n + 1; $display("%0t VIA1 wr %h <= %02h", $time, m.io_addr[3:0], m.io_wdata); end
+        if (m.io_wr & m.via2_cs & via_n < 40) begin via_n <= via_n + 1; $display("%0t VIA2 wr %h <= %02h", $time, m.io_addr[3:0], m.io_wdata); end
+        sda_q <= m.sda_line; scl_q <= m.scl_line;
+        if (sda_q & !m.sda_line & m.scl_line & i2c_n < 30) begin i2c_n <= i2c_n + 1; $display("%0t I2C START (pc~%04h)", $time, m.addr); end
+        if (m.smc_reset_req) $display("%0t SMC reset_req", $time);
+        if (m.smc_nmi_req) $display("%0t SMC nmi_req", $time);
+        if ((cycn < 500000 ? cycn % 10000 : cycn % 250000) == 0 && cycn != 0) $display("%0t PC~%04h cyc=%0d rombank=%0d rambank=%0d miss=%0d dev=%0d", $time, m.addr, cycn, m.bus.romb, m.bus.ramb, dbg_miss, dbg_dev);
+        if (d0_n >= 4000 && !done) begin done = 1; $display("SCREEN CLEAR: %0d DATA writes by %0t, VERA writes %0d", d0_n, $time, v_n); end
+    end
+    reg done = 0;
+    always @(posedge clk) if (done || cycn >= maxms * 25000) begin
+        $display("END cyc=%0d vera_wr=%0d data_wr=%0d via=%0d i2c_start=%0d PC=%04h miss=%0d hit=%0d", cycn, v_n, d0_n, via_n, i2c_n, m.addr, dbg_miss, dbg_hit); $finish;
+    end
+endmodule
