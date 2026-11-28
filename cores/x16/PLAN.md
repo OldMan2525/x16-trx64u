@@ -78,7 +78,15 @@ Parallel S batches: {2, 3, 6} then {4, 7, 8} then {5, 11-draft}.
   New in that firmware: addr_data.v (VERA FX), mult_accum.v (iCE40 SB_MAC16 -> rtl/vera/mult_accum.v, bit-exact behavioural model
   from yosys cells_sim), main_ram nibble write enables (rtl/vera/main_ram_bram.v, 8 x 32Kx4 lanes), 16-bit psg/pcm audio
   (audio_x16 takes mix17[16:1]). tb_vera checks the version bytes. FX multiplier/accumulate is only bench-checked for the
-  version, not functionally (no FX test yet). Boot bench: see below once rerun.
+  version, not functionally (no FX test yet). 
+  **Boot bench with the new VERA** (65C02, +maxms=450, same ROM): banner "COMMANDER X16 BASIC V2 / 512K HIGH RAM / 38655 BASIC BYTES
+  FREE" and NO deprecated-firmware warning (the KERNAL then goes on to autoboot: it calls LISTEN ($FFB1) instead of printing the
+  warning). palette_ram.mem now loads in the boot bench (defparam in tb_x16_boot.v). **New finding:** right after that (~255 ms) the
+  SD-card init in ROM bank 3 is interrupted by a VSYNC IRQ; the core reads the IRQ vector $FFFE from the current ROM bank (bank 3 =
+  $AA fill) and the CPU runs off. The newer KERNAL assumes hardware VPB support (README: "hardware sets the ROM bank to 0
+  immediately before reading a ROM vector", NMI is trampolined). x16_bus needs: force romb=0 for vector pulls ($FFFA-$FFFF reads
+  right after the 3 interrupt pushes; hoglet 65C02 has no VPB pin, the s816 core has VPB). This is also the likely cause of the
+  65C816 crash below (IRQ at splash time in bank 12). Trace aid: tb_x16_boot +tr0=<us> +tr1=<us>.
 - **65C816: crashes after the logo** (~210 ms): ROM bank 12, PC sits at $FFFE/$FFFF (vector/BRK loop?), no banner. The 65C02 path at
   the same point is in bank 4 (BASIC). Next: trace the last 200 instructions before the first fetch from $FFxx with cpu_sel=1 and
   compare with the 65C02 run; suspects: emulation-mode IRQ/BRK vectors, the 816 internal-cycle handling in x16_cpu/x16_bus, or a
