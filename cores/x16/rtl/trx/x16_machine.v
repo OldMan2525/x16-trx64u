@@ -1,0 +1,143 @@
+// x16_machine: the Commander X16 on clk_m (25 MHz). Everything but the DDR2 side (x16_ddrx on ui_clk, kept outside) and the
+// register block (x16_regs on cpu_clk, outside). Host window (x16_win) and the cache's DDR2-side toggle ports are exposed.
+//   reset  : machine reset (CPU, VIAs, VERA, bank regs, SMC); cache and window are NOT reset by it (the app loads the ROM while
+//            the machine is held in reset); rst_mem resets only those.
+//   run    : ROM loaded (mem_ready of x16_bus).
+`timescale 1ns / 1ps
+module x16_machine (
+    input  wire         clk,            // clk_m 25 MHz
+    input  wire         reset,
+    input  wire         rst_mem,
+    input  wire         run,
+    input  wire         cpu_sel,
+    input  wire         speed,
+    input  wire         hold,
+    input  wire [63:0]  keys,
+    input  wire [15:0]  pad1, pad2,
+    // host window (clk_m domain, toggle handshake as x16_win)
+    input  wire         dma_req_tgl,
+    input  wire [15:0]  dma_addr,
+    input  wire         dma_we,
+    input  wire [7:0]   dma_wdata,
+    input  wire         dma_rom,
+    input  wire [10:0]  wbadd,
+    output wire         dma_done_tgl,
+    output wire [7:0]   dma_rdata,
+    // cache DDR2 side (to x16_ddrx)
+    output wire         s_req_tgl,
+    output wire [19:0]  s_req_line,
+    input  wire         s_done_tgl,
+    input  wire [127:0] fill,
+    output wire         sw_req_tgl,
+    output wire [23:0]  sw_req_addr,
+    output wire [7:0]   sw_req_data,
+    input  wire         sw_done_tgl,
+    // video
+    output wire [3:0]   vr, vg, vb,
+    output wire         hsync, vsync, de, line_start, frame_start,
+    // audio
+    output reg signed [15:0] out_l, out_r,
+    output reg          out_strobe,
+    // debug
+    output wire [15:0]  dbg_addr,
+    output wire [31:0]  dbg_dev_cyc, dbg_hit, dbg_miss
+);
+    // ---- machine reset: input or SMC request, stretched
+    wire smc_reset_req, smc_nmi_req;
+    reg [7:0] rcnt = 8'd0;
+    always @(posedge clk) begin
+        if (smc_reset_req) rcnt <= 8'd200;
+        else if (rcnt != 0) rcnt <= rcnt - 1'b1;
+    end
+    wire rst = reset | (rcnt != 0);
+    reg [6:0] ncnt = 7'd0;
+    always @(posedge clk) begin
+        if (smc_nmi_req) ncnt <= 7'd100; else if (ncnt != 0) ncnt <= ncnt - 1'b1;
+    end
+    wire nmi_n = (ncnt == 0);
+
+    // ---- clocks, CPU, bus
+    wire cpu_ce, ym_ce;
+    x16_clk clkgen (.clk(clk), .reset(rst), .speed(speed), .hold(hold), .cpu_ce(cpu_ce), .ym_ce(ym_ce));
+    wire ce, we, cyc, sync, e_flag, irq_n;
+    wire [15:0] addr; wire [7:0] cpu_dout, cpu_din;
+    x16_cpu cpu (.clk(clk), .ce(ce), .reset(rst), .cpu_sel(cpu_sel), .irq_n(irq_n), .nmi_n(nmi_n), .addr(addr), .dout(cpu_dout),
+        .din(cpu_din), .we(we), .cyc(cyc), .sync(sync), .e_flag(e_flag));
+    wire [4:0] io_addr; wire [7:0] io_wdata; wire io_wr, io_rd, via1_cs, via2_cs, vera_cs, ym_cs;
+    wire [7:0] via1_rd, via2_rd, vera_rd, ym_rd;
+    wire mem_req, mem_we, mem_ack; wire [23:0] mem_addr; wire [7:0] mem_wdata, mem_rdata;
+    x16_bus bus (.clk(clk), .reset(rst), .cpu_ce_nco(cpu_ce), .mem_ready(run), .ce(ce), .addr(addr), .dout(cpu_dout), .din(cpu_din),
+        .we(we), .cyc(cyc), .io_addr(io_addr), .io_wdata(io_wdata), .io_wr(io_wr), .io_rd(io_rd),
+        .via1_cs(via1_cs), .via2_cs(via2_cs), .vera_cs(vera_cs), .ym_cs(ym_cs),
+        .via1_rdata(via1_rd), .via2_rdata(via2_rd), .vera_rdata(vera_rd), .ym_rdata(ym_rd),
+        .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_ack(mem_ack),
+        .dev_cyc(dbg_dev_cyc));
+    assign dbg_addr = addr;
+
+    // ---- cache + window
+    wire w_req, w_we, w_ack; wire [23:0] w_addr; wire [7:0] w_wdata, w_rdata;
+    x16_win win (.clk(clk), .rst(rst_mem), .dma_req_tgl(dma_req_tgl), .dma_addr(dma_addr), .dma_we(dma_we), .dma_wdata(dma_wdata),
+        .dma_rom(dma_rom), .wbadd(wbadd), .dma_done_tgl(dma_done_tgl), .dma_rdata(dma_rdata),
+        .w_req(w_req), .w_we(w_we), .w_addr(w_addr), .w_wdata(w_wdata), .w_rdata(w_rdata), .w_ack(w_ack));
+    x16_cache cache (.clk(clk), .rst(rst_mem), .flush(1'b0), .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata),
+        .mem_rdata(mem_rdata), .mem_ack(mem_ack), .w_req(w_req), .w_we(w_we), .w_addr(w_addr), .w_wdata(w_wdata), .w_rdata(w_rdata), .w_ack(w_ack),
+        .s_req_tgl(s_req_tgl), .s_req_line(s_req_line), .s_done_tgl(s_done_tgl), .fill(fill),
+        .sw_req_tgl(sw_req_tgl), .sw_req_addr(sw_req_addr), .sw_req_data(sw_req_data), .sw_done_tgl(sw_done_tgl),
+        .n_hit(dbg_hit), .n_miss(dbg_miss));
+
+    // ---- VERA
+    wire vera_irq_n; wire signed [15:0] va_l, va_r; wire va_strobe;
+    vera_x16 vera (.clk(clk), .rst_in(rst), .addr(io_addr), .wdata(io_wdata), .wr(io_wr & vera_cs), .rd(io_rd & vera_cs), .rdata(vera_rd),
+        .irq_n(vera_irq_n), .r(vr), .g(vg), .b(vb), .hsync(hsync), .vsync(vsync), .de(de), .line_start(line_start), .frame_start(frame_start),
+        .audio_l(va_l), .audio_r(va_r), .audio_strobe(va_strobe), .spi_sck(), .spi_mosi(), .spi_miso(1'b1), .spi_ssel_n_sd());
+
+    // ---- VIAs
+    wire via1_irq, via2_irq; wire [7:0] pa1_out, pa1_in, pb_dummy1, pb_dummy2, pa2_out;
+    wire sda_oe, scl_dummy; wire [7:4] pad_pa;
+    reg [7:0] ddra1 = 8'd0;                       // shadow of VIA1 DDRA (the VIA does not export it)
+    always @(posedge clk) begin
+        if (rst) ddra1 <= 8'd0; else if (io_wr & via1_cs & (io_addr[3:0] == 4'h3)) ddra1 <= io_wdata;
+    end
+    wire sda_line = !(ddra1[0] & !pa1_out[0]) & !sda_oe;
+    wire scl_line = !(ddra1[1] & !pa1_out[1]);
+    wire pad_latch = ddra1[2] ? pa1_out[2] : 1'b1;
+    wire pad_clk   = ddra1[3] ? pa1_out[3] : 1'b1;
+    assign pa1_in = {pad_pa, pad_clk, pad_latch, scl_line, sda_line};
+    via6522 via1 (.data_out(via1_rd), .data_in(io_wdata), .addr(io_addr[3:0]), .strobe(via1_cs & (io_rd | io_wr)), .we(io_wr), .irq(via1_irq),
+        .porta_out(pa1_out), .porta_in(pa1_in), .portb_out(), .portb_in(8'hFF), .ca1_in(1'b1), .ca2_out(), .ca2_in(1'b1),
+        .cb1_out(), .cb1_in(1'b1), .cb2_out(), .cb2_in(1'b1), .slow_clock(cpu_ce), .clk(clk), .reset(rst));
+    via6522 via2 (.data_out(via2_rd), .data_in(io_wdata), .addr(io_addr[3:0]), .strobe(via2_cs & (io_rd | io_wr)), .we(io_wr), .irq(via2_irq),
+        .porta_out(pa2_out), .porta_in(8'hFF), .portb_out(), .portb_in(8'hFF), .ca1_in(1'b1), .ca2_out(), .ca2_in(1'b1),
+        .cb1_out(), .cb1_in(1'b1), .cb2_out(), .cb2_in(1'b1), .slow_clock(cpu_ce), .clk(clk), .reset(rst));
+
+    // ---- SMC, keys, pads
+    wire [7:0] kb_data; wire kb_valid, kb_pop;
+    x16_smc smc (.clk(clk), .rst(rst), .sda_in(sda_line), .scl_in(scl_line), .sda_oe(sda_oe), .kb_data(kb_data), .kb_valid(kb_valid),
+        .kb_pop(kb_pop), .reset_req(smc_reset_req), .nmi_req(smc_nmi_req));
+    x16_keys keyc (.clk(clk), .rst(rst), .keys(keys), .kb_data(kb_data), .kb_valid(kb_valid), .kb_pop(kb_pop));
+    x16_pad pad (.clk(clk), .rst(rst), .pad1(pad1), .pad2(pad2), .latch_in(pad_latch), .clk_in(pad_clk), .pa_data(pad_pa));
+
+    // ---- YM2151: write held until a ym_ce has passed
+    reg half = 1'b0; always @(posedge clk) if (ym_ce) half <= ~half;
+    wire cen_p1 = ym_ce & half;
+    reg wpend = 1'b0, wa0 = 1'b0; reg [7:0] wdat = 8'd0; reg [1:0] wage = 2'd0;
+    always @(posedge clk) begin
+        if (rst) begin wpend <= 1'b0; wage <= 2'd0; end
+        else if (io_wr & ym_cs) begin wpend <= 1'b1; wa0 <= io_addr[0]; wdat <= io_wdata; wage <= 2'd0; end
+        else if (wpend & ym_ce) begin if (wage == 2'd1) wpend <= 1'b0; else wage <= wage + 1'b1; end
+    end
+    wire ym_irq_n; wire signed [15:0] yl, yr; wire ysample;
+    jt51 ym (.rst(rst), .clk(clk), .cen(ym_ce), .cen_p1(cen_p1), .cs_n(!(wpend | ym_cs)), .wr_n(!wpend), .a0(wpend ? wa0 : io_addr[0]),
+        .din(wdat), .dout(ym_rd), .ct1(), .ct2(), .irq_n(ym_irq_n), .sample(ysample), .left(yl), .right(yr), .xleft(), .xright());
+    reg signed [15:0] yl_q = 0, yr_q = 0;
+    always @(posedge clk) if (ysample) begin yl_q <= yl; yr_q <= yr; end
+
+    assign irq_n = !(via1_irq | via2_irq | !vera_irq_n | !ym_irq_n);
+
+    // ---- audio mix: (vera + ym) >>> 1 (cannot overflow 16 bits), strobe at VERA's rate
+    wire signed [16:0] sl = va_l + yl_q, sr = va_r + yr_q;
+    always @(posedge clk) begin
+        out_strobe <= va_strobe;
+        if (va_strobe) begin out_l <= sl >>> 1; out_r <= sr >>> 1; end
+    end
+endmodule
