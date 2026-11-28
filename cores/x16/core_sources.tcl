@@ -8,7 +8,7 @@ set src $x16/rtl/src
 set x16_vlist [concat \
   [lsort [glob $x16/rtl/trx/*.v]] \
   [lsort [glob $x16/rtl/vera/*.v]] \
-  [list $src/vera/dpram.v $src/vera/vram_if.v $src/vera/reset_sync.v $src/vera/spi/spictrl.v \
+  [list $src/vera/addr_data.v $src/vera/dpram.v $src/vera/vram_if.v $src/vera/reset_sync.v $src/vera/spi/spictrl.v \
         $src/vera/audio/psg.v $src/vera/audio/pcm.v $src/vera/audio/audio_fifo.v \
         $src/vera/graphics/composer.v $src/vera/graphics/layer_renderer.v $src/vera/graphics/layer_line_buffer.v \
         $src/vera/graphics/sprite_renderer.v $src/vera/graphics/sprite_line_buffer.v] \
