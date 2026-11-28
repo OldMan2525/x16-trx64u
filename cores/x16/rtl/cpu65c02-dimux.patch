@@ -1,0 +1,11 @@
+--- a/b/rtl/src/cpu65c02/cpu_65c02.v	2026-11-28 11:18:14.887168312 +0000
++++ b/rtl/src/cpu65c02/cpu_65c02.v	2026-11-28 11:18:14.888723807 +0000
+@@ -934,7 +934,7 @@
+     if( RDY )
+         DIHOLD <= DI;
+ 
+-assign DIMUX = ~RDY ? DIHOLD : DI;
++assign DIMUX = DI;   // x16: DI is held by x16_cpu between enables, so AB must not depend on RDY (see rtl/cpu65c02-dimux.patch)
+ 
+ /*
+  * Microcode state machine
