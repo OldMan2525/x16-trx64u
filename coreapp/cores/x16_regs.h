@@ -1,0 +1,35 @@
+// The Commander X16 core's register block as the application uses it. Source: cores/x16/rtl/trx/x16_regs.v (ID, CTRL, WBADD, debug, pads) and
+// x16_win.v (the ROM window). The frame-writer registers (0C0..0CB) are NOT in x16_regs.v yet: they follow the SNES convention (snes_regs.h) and
+// the gateware of steps 9/10 must provide them with these numbers.
+#ifndef COREAPP_X16_REGS_H
+#define COREAPP_X16_REGS_H
+
+#define X16_CTRL        0x0A0           // b0 reset hold (1 after reset), b1 cpu_sel (0 = 65C02, 1 = 65C816), b2 speed (0 = 8 MHz, 1 = 10 MHz), b3 pause, b4 run (ROM loaded)
+#define X16_CTRL_HOLD   0x01
+#define X16_CTRL_CPU    0x02
+#define X16_CTRL_SPEED  0x04
+#define X16_CTRL_PAUSE  0x08
+#define X16_CTRL_RUN    0x10
+#define X16_WBADD       0x0A4           // 11 bit ROM window slot: low byte, then bits 10:8 (write the high byte too). Slot k of 8 KiB = WBADD k * 0x20
+#define X16_ADDR        0x0B0           // debug: CPU address sample; 0B4 DEV_CYC, 0B8 N_HIT, 0BC N_MISS (32 bit)
+#define X16_PAD1        0x0F4           // 16 bit, low byte first, the high byte commits (bit n = pad button n: Up Down Left Right B Y Select Start A X L R)
+#define X16_PAD2        0x0F6
+
+// The frame writer (SNES convention: FB_LATEST b7 valid / b1:0 buffer, FRAME_SEQ, FB_BASE and FB_STRIDE 32 bit little endian, written by the app from the descriptor)
+#define X16_FB_LATEST   0x0C0
+#define X16_FRAME_SEQ   0x0C1
+#define X16_FB_BASE     0x0C4
+#define X16_FB_STRIDE   0x0C8
+
+// The ROM goes through the BASIC block of the host's ROM aperture (offset 0, 8 KiB per write run); x16_win.v adds wbadd << 8.
+#define X16_SLOT_BYTES  8192u
+#define X16_SLOT_WB     0x20u           // WBADD step per slot
+#define X16_ROM_256K    262144u
+#define X16_ROM_512K    524288u
+
+// DDR2 window offsets (from 0x01000000): ROM 0, low RAM 0x80000 (64 KiB slot), banked RAM 0x100000 (2 MiB slot), frame buffers 0x400000.
+// 640 x 480 RGB565 = 1280 bytes per row, 614400 per picture; four buffers at a 1 MiB stride end at 0x800000. The frame writer must use exactly these.
+#define X16_W_FB        0x400000u
+#define X16_FB_STRIDE_V 0x100000u
+
+#endif

@@ -1,0 +1,192 @@
+// The ID is "X16_": desc_check refuses a space (char < 33), so x16_regs.v must answer "X16_" (bytes 000-003), not "X16 ".
+// The Commander X16 descriptor (a LARGE core, flat bitstream, generic application): the person supplies rom.bin (256 KiB in current releases, 512 KiB
+// also accepted) and nothing else. The image goes into the core through the host's ROM aperture in 8 KiB slots (x16_win.v: the app writes each slot at
+// offset 0 of the BASIC block, WBADD = slot * 0x20 places it at slot * 8 KiB of the core's DDR2 ROM area, coherent with the CPU's cache) with the machine
+// held; every slot is read back and a mismatch fails the load. The register block is cores/x16/rtl/trx/x16_regs.v, the picture the core's own frame writer
+// (640 x 480 RGB565, four buffers) which the host's pixel layer shows (x16_regs.h has the numbers the gateware must match). The USB pads are the register
+// pair per player that the pad service writes (pad.h): the core's x16_pad turns them into the SNES pads on the joystick port.
+// The settings CPU and Speed are bits of CTRL, but CTRL also holds the reset and run bits, so they are written by operations of this file from its own
+// copy of the byte, not by the generic register-bit binding (that one would write the whole byte from the settings alone and release the machine).
+#include "hk_defaults.h"
+#include "ctx.h"
+#include "memops.h"
+#include "boot.h"
+#include "x16_regs.h"
+#include "cores.h"
+#include "engines.h"
+#include "pad.h"
+#include <stdio.h>
+#include <string.h>
+
+struct X16State {
+    uint8_t cpu;            // 0 = 65C02, 1 = 65C816
+    uint8_t speed;          // 0 = 8 MHz, 1 = 10 MHz
+    bool hold;              // the reset is held
+    bool run;               // the ROM is in the core
+};
+
+static X16State *x16_state(CoreCtx *c)
+{
+    if (!c->state) {
+        X16State *s = new X16State();
+        memset(s, 0, sizeof(X16State));
+        s->hold = true;                                       // the register's value after reset: CTRL = 0x01
+        c->state = s;
+    }
+    return (X16State *)c->state;
+}
+
+// CTRL is written whole from the state: reset hold, CPU, speed, run (pause is the host's and stays 0).
+static void write_ctrl(CoreCtx *c)
+{
+    X16State *s = x16_state(c);
+    c->io->wr(X16_CTRL, (uint8_t)((s->hold ? X16_CTRL_HOLD : 0) | (s->cpu ? X16_CTRL_CPU : 0) | (s->speed ? X16_CTRL_SPEED : 0) | (s->run ? X16_CTRL_RUN : 0)));
+}
+
+// ---- settings ----------------------------------------------------------------------------------------------------------------
+static int op_cpu(CoreCtx *c, const OpArgs &a, OpOut &) { x16_state(c)->cpu = (uint8_t)a.i(0); write_ctrl(c); return OPE_OK; }
+static int op_speed(CoreCtx *c, const OpArgs &a, OpOut &) { x16_state(c)->speed = (uint8_t)a.i(0); write_ctrl(c); return OPE_OK; }
+static const ArgSpec bit_arg[] = { ARG_INT("value", 0, 1) };
+static const char *const cpu_names[] = { "65C02", "65C816" };
+static const char *const speed_names[] = { "8 MHz", "10 MHz" };
+static const char *const padmap_names[] = { "Default", "Custom" };
+static const Setting settings[3] = {
+    { "CPU",     cpu_names,    2, 0, WHEN_RESET, "x16.set_cpu" },
+    { "Speed",   speed_names,  2, 0, WHEN_LIVE,  "x16.set_speed" },
+    { "Pad map", padmap_names, 2, 0, WHEN_LIVE,  "pad.set_map" },
+};
+
+// The pad word's bit n is the button n of x16_pad.v: Up Down Left Right B Y Select Start A X L R. The default map is the SNES layout printed on the pad.
+static const char *const pad_names[12] = { "Up", "Down", "Left", "Right", "B", "Y", "Select", "Start", "A", "X", "L", "R" };
+static const uint8_t pad_def[12] = { PAD_SRC_UP, PAD_SRC_DOWN, PAD_SRC_LEFT, PAD_SRC_RIGHT, PAD_D3_BOTTOM, PAD_D3_LEFT, PAD_D3_SELECT, PAD_D3_START,
+                                     PAD_D3_RIGHT, PAD_D3_TOP, PAD_D3_L, PAD_D3_R };
+static const PadSpec pad_spec = { { X16_PAD1, X16_PAD2 }, 12, pad_names, pad_def };
+
+// ---- the ROM ------------------------------------------------------------------------------------------------------------------
+static void set_slot(CoreCtx *c, uint32_t slot)
+{
+    uint32_t wb = slot * X16_SLOT_WB;
+    c->io->wr(X16_WBADD, (uint8_t)wb);
+    c->io->wr(X16_WBADD + 1, (uint8_t)(wb >> 8));
+}
+
+// put op of rom.bin: the machine is held, every 8 KiB slot is written through the BASIC block and read back.
+static int op_put_rom(CoreCtx *c, const OpArgs &a, OpOut &o)
+{
+    X16State *s = x16_state(c);
+    uint32_t n = a.len(0);
+    if (n != X16_ROM_256K && n != X16_ROM_512K) {
+        snprintf(o.msg, o.msglen, "ROM: %u bytes, the X16 ROM is 262144 (or 524288)", (unsigned)n);
+        return OPE_FAILED;
+    }
+    s->run = false;
+    s->hold = true;
+    write_ctrl(c);
+    static uint8_t back[X16_SLOT_BYTES];
+    const uint8_t *p = (const uint8_t *)a.p(0);
+    for (uint32_t k = 0; k < n / X16_SLOT_BYTES; k++) {
+        set_slot(c, k);
+        c->io->rom_write(0, p + k * X16_SLOT_BYTES, X16_SLOT_BYTES);
+    }
+    for (uint32_t k = 0; k < n / X16_SLOT_BYTES; k++) {
+        set_slot(c, k);
+        c->io->rom_read(0, back, X16_SLOT_BYTES);
+        if (memcmp(back, p + k * X16_SLOT_BYTES, X16_SLOT_BYTES)) {
+            uint32_t i = 0;
+            while (back[i] == p[k * X16_SLOT_BYTES + i]) {
+                i++;
+            }
+            snprintf(o.msg, o.msglen, "ROM: slot %u (8 KiB at 0x%05X) reads back differently (byte %u)", (unsigned)k, (unsigned)(k * X16_SLOT_BYTES), (unsigned)i);
+            set_slot(c, 0);
+            return OPE_FAILED;
+        }
+    }
+    set_slot(c, 0);
+    s->run = true;                                            // the ROM is in: written by the release
+    return OPE_OK;
+}
+static const ArgSpec rom_arg[] = { ARG_BLOB("data") };
+
+static const RomSpec roms[1] = {
+    { "ROM", { "rom.bin", 0 }, { X16_ROM_256K, X16_ROM_512K, 0 }, true, 0, "x16.put_rom" },
+};
+
+// ---- control ------------------------------------------------------------------------------------------------------------------
+static int x16_init(CoreCtx *c, char *, int)
+{
+    X16State *s = x16_state(c);
+    s->hold = true;
+    s->run = false;                                           // the ROM is put again (reload, cold reset: the machine starts over)
+    write_ctrl(c);
+    c->io->mode_reset(true);
+    return 0;
+}
+
+// The release: the machine runs only with the ROM in (run = 1, reset = 0 in one write).
+static int x16_release(CoreCtx *c, char *msg, int msglen)
+{
+    X16State *s = x16_state(c);
+    if (!s->run) {
+        snprintf(msg, msglen, "ROM is not in the core: the machine stays held");
+        return 1;
+    }
+    s->hold = false;
+    write_ctrl(c);
+    c->io->mode_reset(false);
+    return 0;
+}
+
+static int op_service(CoreCtx *c, const OpArgs &, OpOut &)
+{
+    pad_pace(c);                                              // the USB pads every period
+    return OPE_OK;
+}
+
+static const Task tasks[] = {
+    { "Reset",              "machine.cold_reset",  0, 0, true },
+    { "Reload ROMs, reset", "machine.reload_roms", 0, 0, true },
+    { "Map buttons, pad 1", "menu.pad_map_1",      0, 0, false, 0, 0, false, 0, "input" },
+    { "Map buttons, pad 2", "menu.pad_map_2",      0, 0, false, 0, 0, false, 0, "input" },
+};
+
+static void x16_register(OpRegistry &r)
+{
+    r.contributor("x16");
+    r.add_op("x16.put_rom", rom_arg, 1, op_put_rom);
+    r.add_op("x16.set_cpu", bit_arg, 1, op_cpu);
+    r.add_op("x16.set_speed", bit_arg, 1, op_speed);
+    r.add_op("x16.service", 0, 0, op_service);
+}
+
+static const char *const caps[] = { "pad" };
+
+extern const CoreDesc x16_desc;
+const CoreDesc x16_desc = {
+    { 'X', '1', '6', '_' },
+    "Commander X16",
+    "Commander X16",
+    "X16",
+    "x16",
+    "X16 Settings",
+    1,
+    roms, 1,
+    settings, 3,
+    tasks, 4,
+    0, 0,
+    0, 0,
+    // 640 x 480 at scale 2 is 1280 x 960, centred on 1920 x 1080: x0 = 320, y0 = 60
+    { 640, 480, 2, 320, 60, 0x01000000u + X16_W_FB, X16_FB_STRIDE_V, 4, X16_FB_LATEST, X16_FRAME_SEQ, X16_FB_BASE, X16_FB_STRIDE },
+    { X16_CTRL, X16_CTRL_PAUSE, 200 },
+    x16_init, x16_release, 0, 5,
+    "x16.service", 16, false,
+    0, 0,
+    x16_register,
+    caps, 1,
+    false,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,     // id_shared ... own_volume
+    &pad_spec,
+    0, false,                                  // live_ms, menu_first
+    0, 0,                                      // media_flush, media_pending
+    0,                                         // mount_slots
+    &hk_console,                               // the default hotkey map (hk_defaults.h)
+};
