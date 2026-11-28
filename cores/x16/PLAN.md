@@ -87,10 +87,13 @@ Parallel S batches: {2, 3, 6} then {4, 7, 8} then {5, 11-draft}.
   immediately before reading a ROM vector", NMI is trampolined). x16_bus needs: force romb=0 for vector pulls ($FFFA-$FFFF reads
   right after the 3 interrupt pushes; hoglet 65C02 has no VPB pin, the s816 core has VPB). This is also the likely cause of the
   65C816 crash below (IRQ at splash time in bank 12). Trace aid: tb_x16_boot +tr0=<us> +tr1=<us>.
-- **65C816: crashes after the logo** (~210 ms): ROM bank 12, PC sits at $FFFE/$FFFF (vector/BRK loop?), no banner. The 65C02 path at
-  the same point is in bank 4 (BASIC). Next: trace the last 200 instructions before the first fetch from $FFxx with cpu_sel=1 and
-  compare with the 65C02 run; suspects: emulation-mode IRQ/BRK vectors, the 816 internal-cycle handling in x16_cpu/x16_bus, or a
-  KERNAL 816-only code path (it detects the 816 and uses native-mode routines) hitting an s816 bug.
+- **65C816 crash: root cause found (VPB).** Trace (`sim/tb_x16_boot.v +trace_from/+detect_from/+dbg_from`): at cycle 5004990 (~200 ms) the
+  816 fetches `STA $0107,X` at $FA9D (jsrfar in ROM bank 12 = BANNEX, called from BASIC's splash/CHROUT), an IRQ is taken before the
+  operand fetch (legal), pushes PC/P, then reads the vector at $FFFE/$FFFF **from the current ROM bank 12**, whose vector bytes are
+  the `$AA` fill -> PC=$AAAA, BRK. The real X16 glue forces ROM bank 0 during vector pulls (VPB; x16-rom README: "sets the hardware
+  ROM bank to 0 immediately before reading a ROM vector"; R44+ requires it). Fix (verified against x16-emulator `vp6502()` = `memory_set_rom_bank(0)`: the bank stays 0 after the pull, while zp $01 still reads the old value, and the 816 IRQ entry `__irq_65c816_first` lives in ROM bank 0 at $F80A): `x16_cpu` outputs `vpb_n` (816: VPB pin; 65C02, which
+  the vendored core has no pin for: read of $FFFA-$FFFF), `x16_bus` maps ROM bank 0 for the pull, then clears the hardware `romb`; reads of $0001 return a shadow (`romb_sh`, last written value). Both CPUs now reach the BASIC banner at 450 ms in sim (cpu_sel=1 and 0; the 65C02 had the same latent bug, seen at ~255 ms with the new VERA firmware). The 65C02 only survived because its
+  IRQs so far hit bank 0 / luck: it had the same latent bug.
 
 ## 2. After it boots (v1.1)
 - [ ] SD card: VERA SPI -> an SD-card SPI responder that serves 512-byte sectors from an image in DDR2 (app streams `x16.img` /
