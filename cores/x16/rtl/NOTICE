@@ -1,0 +1,10 @@
+Commander X16 core for TRX64U-MultiCore - third-party sources in rtl/src (pristine copies; sha256 in rtl/SHA256SUMS.pristine).
+Changes are made only by patch files in rtl/ (x16-*.patch) applied at build time, never by editing rtl/src.
+
+rtl/src/cpu65c02  hoglet67/verilog-6502 @ ef2cc5ab453b0c35e8c9f459b52eb72be70b71d7 (cpu_65c02.v, ALU.v)
+                  (C) Arlet Ottens; 65C02 extensions (C) 2016 David Banks and Ed Spittles. Permissive notice in the file headers.
+rtl/src/vera      fvdhoef/vera-module @ fa40dbee9c47cd890a127288e84916c81cb00147, fpga/source  - MIT (rtl/src/vera/LICENSE)
+rtl/src/jt51      jotego/jt51 @ 2ca6601e6e69e1a3a529920506ee0657ccd30513, hdl/*.v          - GPL-3.0 (rtl/src/jt51/LICENSE)
+rtl/src/s816      copy of TRX64U-MultiCore 0.2.0 cores/c64scpu/cpu/*.vhd (MiSTer SNES P65C816 by srg320) - GPL-3.0
+rtl/src/via       copy of TRX64U-MultiCore 0.2.0 cores/pet/rtl/src/via6522.v (Thomas Skibo) - BSD-2
+The combined core is distributed under GPL-3.0. No ROM images are part of this repository.
