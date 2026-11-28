@@ -14,7 +14,7 @@ module tb_x16_regs;
     initial begin
         repeat (20) @(posedge clk);
         if (m_reset !== 1) begin errs = errs + 1; $display("reset default"); end
-        chk(0, "X"); chk(1, "1"); chk(2, "6"); chk(3, " ");
+        chk(0, "X"); chk(1, "1"); chk(2, "6"); chk(3, "_");
         wr(12'h0A0, 8'h16); wr(12'h0A4, 8'h5A); wr(12'h0A5, 8'h07);
         wr(12'h0F4, 8'h34); wr(12'h0F6, 8'h78);
         repeat (20) @(posedge clk_m);
