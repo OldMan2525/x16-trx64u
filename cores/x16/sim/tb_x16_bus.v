@@ -7,12 +7,12 @@ wire cpu_ce_nco, ym_ce, ce;
 wire [15:0] addr; wire [7:0] dout, din; wire we, cyc, sync, e_flag;
 x16_clk clkgen (.clk(clk), .reset(reset), .speed(speed), .hold(1'b0), .cpu_ce(cpu_ce_nco), .ym_ce(ym_ce));
 x16_cpu cpu (.clk(clk), .ce(ce), .reset(reset), .cpu_sel(cpu_sel), .irq_n(1'b1), .nmi_n(1'b1),
-  .addr(addr), .dout(dout), .din(din), .we(we), .cyc(cyc), .sync(sync), .e_flag(e_flag));
-wire [4:0] io_addr; wire [7:0] io_wdata; wire io_wr, io_rd, via1_cs, via2_cs, vera_cs, ym_cs;
+  .addr(addr), .dout(dout), .din(din), .we(we), .cyc(cyc), .sync(sync), .e_flag(e_flag), .vpb_n(vpb_n));
+wire vpb_n; wire [4:0] io_addr; wire [7:0] io_wdata; wire io_wr, io_rd, via1_cs, via2_cs, vera_cs, ym_cs;
 reg [7:0] dev;                     // dummy device at $9F20 (register echo)
 wire mem_req, mem_we, mem_ack; wire [23:0] mem_addr; wire [7:0] mem_wdata, mem_rdata; wire [31:0] dev_cyc;
 x16_bus bus (.clk(clk), .reset(reset), .cpu_ce_nco(cpu_ce_nco), .mem_ready(1'b1), .ce(ce), .addr(addr), .dout(dout), .din(din),
-  .we(we), .cyc(cyc), .io_addr(io_addr), .io_wdata(io_wdata), .io_wr(io_wr), .io_rd(io_rd),
+  .we(we), .cyc(cyc), .vpb_n(vpb_n), .io_addr(io_addr), .io_wdata(io_wdata), .io_wr(io_wr), .io_rd(io_rd),
   .via1_cs(via1_cs), .via2_cs(via2_cs), .vera_cs(vera_cs), .ym_cs(ym_cs),
   .via1_rdata(8'h00), .via2_rdata(8'h00), .vera_rdata(dev), .ym_rdata(8'h00),
   .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_ack(mem_ack),
