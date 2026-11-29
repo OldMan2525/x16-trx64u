@@ -11,3 +11,5 @@ The combined core is distributed under GPL-3.0. No ROM images are part of this r
 Changed: rtl/cpu65c02/cpu_65c02_x16.v = rtl/src/cpu65c02/cpu_65c02.v + rtl/cpu65c02-dimux.patch (DIMUX = DI; x16_cpu holds DI between enables).
 Changed: rtl/trx/x16_bus.v / x16_cpu.v: VPB model (vector pull forces ROM bank 0, hardware bank left at 0, $01 shadow) - own code, not in rtl/src.
 Changed: rtl/trx/x16_machine.v: jt51 reset (ym_rst) stretched to >= 2048 clk_m after the machine reset (jt51_sh needs ~500 clk of reset to flush; SMC reset is 200 clk, bench reset 20 clk): own glue, not in rtl/src.
+Added: rtl/trx/x16_sd.v = cores/zxnext/trx/zxn_sd.v of this project's TRX64U-MultiCore tree (OldMan2525 fork, same author, no upstream code) with the SPI bit level rewritten for VERA's spictrl and the module moved to clk_m; rtl/trx/x16_sdmv.v (line mover, replaces zxn_mem's SD job) and x16_sdif.v are own code.
+Removed: the temporary audio diagnostic x16_adiag ($9F60-$9F6F is open bus again).
