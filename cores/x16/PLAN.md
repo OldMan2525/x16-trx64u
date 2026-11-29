@@ -107,6 +107,8 @@ Parallel S batches: {2, 3, 6} then {4, 7, 8} then {5, 11-draft}.
 
 - 2026-11-29 board, build 8c838f9: **hum gone** - root cause was the jt51 shift registers not flushed by a too-short reset (fix: ym_rst stretched to >= 2048 clk, eedb53a); the earlier board build predated it. The $9F60 audio diagnostic port (x16_adiag.v, in baea5de) is no longer needed: remove before a release. Keyboard legends mostly right.
 
+- 2026-11-29 board, build d602c35: **keyboard complete** (all legends incl. C= graphics; only C=+SHIFT toggles case), **menu keys no longer leak**, **SHIFT LOCK instant**: the host app's hotkey poll (menukeys.cc) pulses BLING lock_off; 20 ms left-SHIFT release filter in x16_top. Audio diag port test: ^G bell comes from VERA (muted by $9F60 = 1/4/8, not by 2). Next: SD card (section 2). Later fine tuning: X16-only keys (e.g. on unused shifted / C= combos), possibly as menu hotkeys.
+
 ## 2. After it boots (v1.1)
 - [ ] SD card: VERA SPI -> an SD-card SPI responder that serves 512-byte sectors from an image in DDR2 (app streams `x16.img` /
   `sdcard.img` from the stick into DDR2), later write-back. Gives HOSTFS-free LOAD/SAVE.
