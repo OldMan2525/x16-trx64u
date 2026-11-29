@@ -23,7 +23,7 @@ and a commit on its own branch; O reviews and merges.
 | Main memory | low RAM $0000-$9EFF (40 KB), banked RAM 512 KB ($A000-$BFFF, bank = $0000), ROM 512 KB ($C000-$FFFF, bank = $0001) all in DDR2 behind one cache borrowed from `cores/c64scpu/scpu_cache.v` + `c64scpu_ddrx.v`; CPU held (RDY / enable withheld) on a miss | BRAM is spent on VRAM; c64scpu proves the path |
 | FM | jotego/jt51 (GPL-3.0) at 3.579545 MHz enable, $9F40/$9F41 | |
 | VIA | Thomas Skibo `via6522.v` (BSD, from `cores/pet`) x2: VIA1 $9F00, VIA2 $9F10 | already in the tree |
-| Keyboard/mouse | SMC model: I2C slave $42 on VIA1 PA0 (SDA) / PA1 (SCL); C64U key matrix -> PS/2 set-2 scancode FIFO | X16 KERNAL reads the keyboard from the SMC over I2C |
+| Keyboard/mouse | SMC model: I2C slave $42 on VIA1 PA0 (SDA) / PA1 (SCL); C64U key matrix -> IBM key-number event FIFO (1 byte/event, bit7 = release) | X16 KERNAL reads the keyboard from the SMC over I2C |
 | Pads | USB pad service (skill 6d), PAD1/PAD2 words -> SNES-serial shift model on VIA1 PA (latch/clock/data lines as the X16 KERNAL `joystick_scan` expects) | user requirement |
 | SD card | v2 (see section 3) | not needed to boot to BASIC |
 | Licence | GPL-3.0 overall (jt51, s816); NOTICE lists every upstream commit + sha256 of pristine files (`rtl/SHA256SUMS.pristine`) | |
