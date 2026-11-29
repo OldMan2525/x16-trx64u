@@ -32,15 +32,26 @@ module x16_machine (
     output wire [23:0]  sw_req_addr,
     output wire [7:0]   sw_req_data,
     input  wire         sw_done_tgl,
+    // SD card (x16_regs, clk_m side) and its DDR2 line job (x16_ddrx)
+    input  wire         sd_present,
+    input  wire [31:0]  sd_sectors,
+    output wire         sd_pend, sd_wr,
+    output wire [3:0]   sd_seq,
+    output wire [31:0]  sd_lba,
+    input  wire         sd_ack_tgl,                 // cpu_clk toggle with sd_ack_tag stable (crossed in here)
+    input  wire [3:0]   sd_ack_tag,
+    output wire         q_req_tgl,
+    output wire [19:0]  q_req_line,
+    output wire         q_req_we,
+    output wire [127:0] q_req_data,
+    input  wire         q_done_tgl,
+    input  wire [127:0] q_rdata,
     // video
     output wire [3:0]   vr, vg, vb,
     output wire         hsync, vsync, de, line_start, frame_start,
     // audio
     output reg signed [15:0] out_l, out_r,
     output reg          out_strobe,
-    // TEMP audio diagnostic (x16_adiag)
-    output wire         ad_force_host, ad_clr_tgl,
-    input  wire [7:0]   ad_host_cnt,
     // debug
     output wire [15:0]  dbg_addr,
     output wire [31:0]  dbg_dev_cyc, dbg_hit, dbg_miss
@@ -60,18 +71,18 @@ module x16_machine (
     wire nmi_n = (ncnt == 0);
 
     // ---- clocks, CPU, bus
-    wire cpu_ce, ym_ce;
-    x16_clk clkgen (.clk(clk), .reset(rst), .speed(speed), .hold(hold), .cpu_ce(cpu_ce), .ym_ce(ym_ce));
+    wire cpu_ce, ym_ce, sd_hold;
+    x16_clk clkgen (.clk(clk), .reset(rst), .speed(speed), .hold(hold | sd_hold), .cpu_ce(cpu_ce), .ym_ce(ym_ce));
     wire ce, we, cyc, sync, e_flag, irq_n, vpb_n;
     wire [15:0] addr; wire [7:0] cpu_dout, cpu_din;
     x16_cpu cpu (.clk(clk), .ce(ce), .reset(rst), .cpu_sel(cpu_sel), .irq_n(irq_n), .nmi_n(nmi_n), .addr(addr), .dout(cpu_dout),
         .din(cpu_din), .we(we), .cyc(cyc), .sync(sync), .e_flag(e_flag), .vpb_n(vpb_n));
-    wire [4:0] io_addr; wire [7:0] io_wdata; wire io_wr, io_rd, via1_cs, via2_cs, vera_cs, ym_cs, ad_cs;
-    wire [7:0] via1_rd, via2_rd, vera_rd, ym_rd, ad_rd;
+    wire [4:0] io_addr; wire [7:0] io_wdata; wire io_wr, io_rd, via1_cs, via2_cs, vera_cs, ym_cs;
+    wire [7:0] via1_rd, via2_rd, vera_rd, ym_rd;
     wire mem_req, mem_we, mem_ack; wire [23:0] mem_addr; wire [7:0] mem_wdata, mem_rdata;
     x16_bus bus (.clk(clk), .reset(rst), .cpu_ce_nco(cpu_ce), .mem_ready(run), .ce(ce), .addr(addr), .dout(cpu_dout), .din(cpu_din),
         .we(we), .cyc(cyc), .vpb_n(vpb_n), .io_addr(io_addr), .io_wdata(io_wdata), .io_wr(io_wr), .io_rd(io_rd),
-        .via1_cs(via1_cs), .via2_cs(via2_cs), .vera_cs(vera_cs), .ym_cs(ym_cs), .ad_cs(ad_cs), .ad_rdata(ad_rd),
+        .via1_cs(via1_cs), .via2_cs(via2_cs), .vera_cs(vera_cs), .ym_cs(ym_cs),
         .via1_rdata(via1_rd), .via2_rdata(via2_rd), .vera_rdata(vera_rd), .ym_rdata(ym_rd),
         .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_ack(mem_ack),
         .dev_cyc(dbg_dev_cyc));
@@ -89,10 +100,17 @@ module x16_machine (
         .n_hit(dbg_hit), .n_miss(dbg_miss));
 
     // ---- VERA
+    wire spi_sck, spi_mosi, spi_ss_n, spi_miso;
     wire vera_irq_n; wire signed [15:0] va_l, va_r; wire va_strobe;
     vera_x16 vera (.clk(clk), .rst_in(rst), .addr(io_addr), .wdata(io_wdata), .wr(io_wr & vera_cs), .rd(io_rd & vera_cs), .rdata(vera_rd),
         .irq_n(vera_irq_n), .r(vr), .g(vg), .b(vb), .hsync(hsync), .vsync(vsync), .de(de), .line_start(line_start), .frame_start(frame_start),
-        .audio_l(va_l), .audio_r(va_r), .audio_strobe(va_strobe), .spi_sck(), .spi_mosi(), .spi_miso(1'b1), .spi_ssel_n_sd());
+        .audio_l(va_l), .audio_r(va_r), .audio_strobe(va_strobe),     .spi_sck(spi_sck), .spi_mosi(spi_mosi), .spi_miso(spi_miso), .spi_ssel_n_sd(spi_ss_n));
+
+    // ---- SD card (x16_sdif: SPI model + line mover + the app's answer)
+    x16_sdif sdif (.clk(clk), .rst(rst), .spi_sck(spi_sck), .spi_mosi(spi_mosi), .spi_ss_n(spi_ss_n), .spi_miso(spi_miso), .hold(sd_hold),
+        .sd_present(sd_present), .sd_sectors(sd_sectors), .sd_pend(sd_pend), .sd_wr(sd_wr), .sd_seq(sd_seq), .sd_lba(sd_lba),
+        .sd_ack_tgl(sd_ack_tgl), .sd_ack_tag(sd_ack_tag), .q_req_tgl(q_req_tgl), .q_req_line(q_req_line), .q_req_we(q_req_we),
+        .q_req_data(q_req_data), .q_done_tgl(q_done_tgl), .q_rdata(q_rdata));
 
     // ---- VIAs
     wire via1_irq, via2_irq; wire [7:0] pa1_out, pa1_in, pb_dummy1, pb_dummy2, pa2_out;
@@ -145,16 +163,10 @@ module x16_machine (
     assign irq_n = !(via1_irq | via2_irq | !vera_irq_n | !ym_irq_n);
 
     // ---- audio mix: (vera + ym) >>> 1 (cannot overflow 16 bits), strobe at VERA's rate
-    wire ad_mv, ad_my, ad_fo;
-    wire signed [15:0] mvl = ad_mv ? 16'sd0 : va_l, mvr = ad_mv ? 16'sd0 : va_r;
-    wire signed [15:0] myl = ad_my ? 16'sd0 : yl_q, myr = ad_my ? 16'sd0 : yr_q;
-    wire signed [16:0] sl = mvl + myl, sr = mvr + myr;
-    wire signed [15:0] nl = ad_fo ? 16'sd0 : (sl >>> 1), nr = ad_fo ? 16'sd0 : (sr >>> 1);
+    wire signed [16:0] sl = va_l + yl_q, sr = va_r + yr_q;
+    wire signed [15:0] nl = sl >>> 1, nr = sr >>> 1;
     always @(posedge clk) begin
         out_strobe <= va_strobe;
         if (va_strobe) begin out_l <= nl; out_r <= nr; end
     end
-    x16_adiag adiag (.clk(clk), .rst(rst), .cs(ad_cs), .wr(io_wr), .a(io_addr[3:0]), .wdata(io_wdata), .rdata(ad_rd), .strobe(va_strobe),
-        .vera_l(va_l), .ym_l(yl_q), .out_l(nl), .host_cnt(ad_host_cnt), .mute_vera(ad_mv), .mute_ym(ad_my), .force_out(ad_fo),
-        .force_host(ad_force_host), .clr_tgl(ad_clr_tgl));
 endmodule

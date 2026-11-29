@@ -10,6 +10,9 @@
 //   c_* (real-time port)  <- x16_ddrx   ROM / low RAM / banked RAM of the machine behind x16_cache, X16_BASE byte 0x01000000, 3 MiB used
 //   e_* (general port)    <- x16_pixw   the frame buffer (write only)
 //
+// SD CARD (x16_sd in x16_machine, see PLAN.md section 2): regs 00C FEAT (b0 = size counts sectors), 180 SD_MOUNT, 184-187 SD_SIZE, 1A0 MBOX_STATUS, 1A4-1A7 MBOX_LBA,
+//   1A8 MBOX_DONE (x16_regs). The staging sector is DDR2 byte 0x380000 of the core's region (X16_BASE + 0x380000: outside ROM 0, low RAM 0x80000, banked RAM
+//   0x100000-0x17FFFF, frame buffers 0x900000+); its 32 lines move through a third, uncached job of x16_ddrx on c_* (x16_sdmv).
 // FRAME BUFFER for the app (coreapp/cores/x16_regs.h): RGB565, little endian, 640 x 480, stride 1280 bytes per row, four buffers
 //   FB_BASE   = 0x01900000 (regs 0C4-0C7, read only here)       FB_STRIDE = 0x00100000 (regs 0C8-0CB)       pixel (x,y) of buffer b at
 //   FB_BASE + b*FB_STRIDE + y*1280 + x*2.   FB_LATEST (0C0): b7 valid, b1:0 newest complete buffer; FRAME_SEQ (0C1) changes with every picture;
@@ -71,6 +74,7 @@ module x16_top #(
     wire        m_reset, m_cpu_sel, m_speed, m_hold, m_run;
     wire [10:0] m_wbadd;
     wire [15:0] m_pad1, m_pad2;
+    wire        m_sd_present, sd_pend, sd_wr, sd_ack_tgl; wire [31:0] m_sd_sectors, sd_lba; wire [3:0] sd_seq, sd_ack_tag;
     wire [15:0] st_addr;
     wire [31:0] st_dev, st_hit, st_miss;
     wire [7:0]  rg_rdata;
@@ -79,7 +83,9 @@ module x16_top #(
     x16_regs regs (
         .clk(cpu_clk), .we(cw_we), .re(cw_re), .addr(cw_addr), .wdata(cw_wdata), .rdata(rg_rdata), .ack(rg_ack), .clk_m(clk_m),
         .m_reset(m_reset), .m_cpu_sel(m_cpu_sel), .m_speed(m_speed), .m_hold(m_hold), .m_run(m_run), .m_wbadd(m_wbadd),
-        .m_pad1(m_pad1), .m_pad2(m_pad2), .st_addr(st_addr), .st_dev_cyc(st_dev), .st_hit(st_hit), .st_miss(st_miss), .st_paused(mhold));
+        .m_pad1(m_pad1), .m_pad2(m_pad2),
+        .m_sd_present(m_sd_present), .m_sd_sectors(m_sd_sectors), .sd_pend(sd_pend), .sd_wr(sd_wr), .sd_seq(sd_seq), .sd_lba(sd_lba),
+        .sd_ack_tgl(sd_ack_tgl), .sd_ack_tag(sd_ack_tag), .st_addr(st_addr), .st_dev_cyc(st_dev), .st_hit(st_hit), .st_miss(st_miss), .st_paused(mhold));
     // frame-buffer / caps / build / calibration registers and the pixel-layer forward; they answer in the same clock as x16_regs (q registered)
     wire        sel0 = !cw_addr[16] && cw_addr[15:12] == 4'h0;
     wire        sel6 = !cw_addr[16] && cw_addr[15:12] == 4'h6;
@@ -158,7 +164,7 @@ module x16_top #(
     wire [3:0]  vr, vg, vb; wire hs, vs, de, ls, fs;
     wire signed [15:0] out_l, out_r; wire out_strobe;
     wire        m_done, dmar_unused;
-    wire        ad_fh, ad_ct; wire [7:0] ad_hc;   // TEMP audio diagnostic
+    wire        q_req_tgl, q_req_we, q_done_tgl; wire [19:0] q_req_line; wire [127:0] q_req_data, q_rdata;
     wire [7:0]  m_dma_rdata;
     x16_machine mach (
         .clk(clk_m), .reset(mreset), .rst_mem(rs_s[1]), .run(m_run), .cpu_sel(m_cpu_sel), .speed(m_speed), .hold(mhold),
@@ -166,10 +172,12 @@ module x16_top #(
         .dma_req_tgl(dma_req_tgl), .dma_addr(dma_addr), .dma_we(dma_we), .dma_wdata(dma_wdata), .dma_rom(dma_rom), .wbadd(m_wbadd),
         .dma_done_tgl(m_done), .dma_rdata(m_dma_rdata),
         .s_req_tgl(s_req_tgl), .s_req_line(s_req_line), .s_done_tgl(s_done_tgl), .fill(fill),
+        .sd_present(m_sd_present), .sd_sectors(m_sd_sectors), .sd_pend(sd_pend), .sd_wr(sd_wr), .sd_seq(sd_seq), .sd_lba(sd_lba),
+        .sd_ack_tgl(sd_ack_tgl), .sd_ack_tag(sd_ack_tag),
+        .q_req_tgl(q_req_tgl), .q_req_line(q_req_line), .q_req_we(q_req_we), .q_req_data(q_req_data), .q_done_tgl(q_done_tgl), .q_rdata(q_rdata),
         .sw_req_tgl(sw_req_tgl), .sw_req_addr(sw_req_addr), .sw_req_data(sw_req_data), .sw_done_tgl(sw_done_tgl),
         .vr(vr), .vg(vg), .vb(vb), .hsync(hs), .vsync(vs), .de(de), .line_start(ls), .frame_start(fs),
         .out_l(out_l), .out_r(out_r), .out_strobe(out_strobe),
-        .ad_force_host(ad_fh), .ad_clr_tgl(ad_ct), .ad_host_cnt(ad_hc),
         .dbg_addr(st_addr), .dbg_dev_cyc(st_dev), .dbg_hit(st_hit), .dbg_miss(st_miss));
     // window answer back to cpu_clk: done toggle (3 FF, then two clocks later so rdata has been sampled), data registered
     (* ASYNC_REG = "TRUE" *) reg [2:0] dn_s = 3'b000; reg [1:0] dn_d = 2'b00; reg [7:0] rd_q = 8'd0;
@@ -182,6 +190,7 @@ module x16_top #(
     x16_ddrx #(.X16_BASE_W(X16_BASE_W)) ddrx (
         .ui_clk(ui_clk), .ui_rst(ui_rst), .s_req_tgl(s_req_tgl), .s_req_line(s_req_line), .s_done_tgl(s_done_tgl),
         .sw_req_tgl(sw_req_tgl), .sw_req_addr(sw_req_addr), .sw_req_data(sw_req_data), .sw_done_tgl(sw_done_tgl), .fill(fill),
+        .sd_req_tgl(q_req_tgl), .sd_req_line(q_req_line), .sd_req_we(q_req_we), .sd_req_data(q_req_data), .sd_done_tgl(q_done_tgl), .sd_rdata(q_rdata),
         .owns(d_owns), .en(c_en), .cmd(c_cmd), .addr(c_addr), .wdata(c_wdf_data), .wmask(c_wdf_mask), .wren(c_wdf_wren),
         .rdy(c_rdy), .rd_valid(c_rd_valid), .rd_data(c_rd_data));
 
@@ -197,20 +206,15 @@ module x16_top #(
     reg signed [15:0] hl = 16'sd0, hr = 16'sd0;
     always @(posedge clk_m) if (out_strobe) begin hl <= out_l; hr <= out_r; end
     (* ASYNC_REG = "TRUE" *) reg [31:0] a_a = 32'd0, a_b = 32'd0; reg [31:0] a_q = 32'd0;
-    (* ASYNC_REG = "TRUE" *) reg [1:0] mh_s = 2'b11, fz_s = 2'b00, ct_s = 2'b00;
-    reg ct_d = 1'b0; reg [7:0] h_cnt = 8'd0;   // TEMP audio diagnostic: host-side nonzero-sample count
-    wire [23:0] nal = (mh_s[1] | fz_s[1]) ? 24'sd0 : {a_q[31], a_q[31:16], 7'd0};
-    wire [23:0] nar = (mh_s[1] | fz_s[1]) ? 24'sd0 : {a_q[15], a_q[15:0], 7'd0};
-    assign ad_hc = h_cnt;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] mh_s = 2'b11;
+    wire [23:0] nal = mh_s[1] ? 24'sd0 : {a_q[31], a_q[31:16], 7'd0};
+    wire [23:0] nar = mh_s[1] ? 24'sd0 : {a_q[15], a_q[15:0], 7'd0};
     always @(posedge mclk) begin
         a_a <= {hl, hr}; a_b <= a_a; if (a_a == a_b) a_q <= a_b;
         mh_s <= {mh_s[0], mhold | mreset};
-        fz_s <= {fz_s[0], ad_fh}; ct_s <= {ct_s[0], ad_ct}; ct_d <= ct_s[1];
-        if (ct_s[1] != ct_d) h_cnt <= 8'd0;
         if (audio_sample_en) begin
             audio_l <= nal;
             audio_r <= nar;
-            if (nal != 24'd0 && h_cnt != 8'hFF && ct_s[1] == ct_d) h_cnt <= h_cnt + 1'b1;
         end
     end
 

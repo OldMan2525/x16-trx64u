@@ -5,6 +5,10 @@
 //   0A4-0A5 WBADD RW  11 bit ROM window slot address (low byte, then bits 10:8 in the high byte)
 //   0B0-0B1 ADDR R   CPU address bus (a sample);  0B4-0B7 DEV_CYC R;  0B8-0BB N_HIT R;  0BC-0BF N_MISS R   (32 bit, byte 0 first;
 //                    reading byte 0 of a group snapshots it so the four bytes belong together)
+//   00C FEAT R   b0 = 1: the SD size register counts 512 byte sectors
+//   180 SD_MOUNT RW b0 card present;  184-187 SD_SIZE RW  sectors, little endian                      (the app owns both)
+//   1A0 MBOX_STATUS R  b0 pending, b1 write, b2 unit (0), b7:4 request tag;  1A4-1A7 MBOX_LBA R  little endian (valid while pending)
+//   1A8 MBOX_DONE W   answers the pending request when b7:4 = its tag (the tag is compared in clk_m, against the live one)
 //   0F4-0F5 PAD1, 0F6-0F7 PAD2  RW  16 bit pad word; the low byte waits in a staging register, the write of the high byte commits.
 `timescale 1ns / 1ps
 module x16_regs (
@@ -19,6 +23,13 @@ module x16_regs (
     output wire        m_reset, m_cpu_sel, m_speed, m_hold, m_run,
     output wire [10:0] m_wbadd,
     output wire [15:0] m_pad1, m_pad2,
+    output wire        m_sd_present,
+    output wire [31:0] m_sd_sectors,
+    input  wire        sd_pend, sd_wr,         // clk_m
+    input  wire [3:0]  sd_seq,
+    input  wire [31:0] sd_lba,
+    output reg         sd_ack_tgl = 1'b0,      // cpu_clk toggle, sd_ack_tag stable before it
+    output reg  [3:0]  sd_ack_tag = 4'd0,
     input  wire [15:0] st_addr,
     input  wire [31:0] st_dev_cyc, st_hit, st_miss,
     input  wire        st_paused            // clk_m: the machine is really held (app pause OR the host's halt for the menu)
@@ -28,12 +39,19 @@ module x16_regs (
     wire sel = !addr[16] && page == 4'h0;
     reg [7:0] ctrl = 8'h01;
     reg [10:0] wb = 11'd0;
+    reg mnt = 1'b0; reg [31:0] szr = 32'd0;
     reg [15:0] p1 = 16'd0, p2 = 16'd0; reg [7:0] s1 = 8'd0, s2 = 8'd0;
     always @(posedge clk) if (we && sel) begin
         case (off)
             12'h0A0: ctrl <= wdata;
             12'h0A4: wb[7:0] <= wdata;
             12'h0A5: wb[10:8] <= wdata[2:0];
+            12'h180: mnt <= wdata[0];
+            12'h184: szr[7:0] <= wdata;
+            12'h185: szr[15:8] <= wdata;
+            12'h186: szr[23:16] <= wdata;
+            12'h187: szr[31:24] <= wdata;
+            12'h1A8: begin sd_ack_tag <= wdata[7:4]; sd_ack_tgl <= ~sd_ack_tgl; end
             12'h0F4: s1 <= wdata;
             12'h0F5: p1 <= {wdata, s1};
             12'h0F6: s2 <= wdata;
@@ -48,17 +66,24 @@ module x16_regs (
     reg [1:0] hold_bk = 2'b00;
     always @(posedge clk) hold_bk <= {hold_bk[0], st_paused};
     assign {m_run, m_hold, m_speed, m_cpu_sel, m_reset} = c_b;
-    reg [42:0] x_a = 0, x_b = 0, x_c = 0, x_v = 0;
+    reg [75:0] x_a = 0, x_b = 0, x_c = 0, x_v = 0;
     always @(posedge clk_m) begin
-        x_a <= {wb, p1, p2}; x_b <= x_a; x_c <= x_b;
+        x_a <= {mnt, szr, wb, p1, p2}; x_b <= x_a; x_c <= x_b;
         if (x_b == x_c) x_v <= x_b;
     end
+    assign m_sd_present = x_v[75]; assign m_sd_sectors = x_v[74:43];
     assign m_wbadd = x_v[42:32]; assign m_pad1 = x_v[31:16]; assign m_pad2 = x_v[15:0];
     // ---- clk_m -> cpu_clk: status
     reg [111:0] y_a = 0, y_b = 0, y_c = 0, y_v = 0;
     always @(posedge clk) begin
         y_a <= {st_addr, st_dev_cyc, st_hit, st_miss}; y_b <= y_a; y_c <= y_b;
         if (y_b == y_c) y_v <= y_b;
+    end
+    // mailbox: {pend, wr, seq, lba} change together in clk_m; three agreeing samples
+    reg [37:0] z_a = 0, z_b = 0, z_c = 0, z_v = 0;
+    always @(posedge clk) begin
+        z_a <= {sd_pend, sd_wr, sd_seq, sd_lba}; z_b <= z_a; z_c <= z_b;
+        if (z_b == z_c) z_v <= z_b;
     end
     reg [111:0] snap = 0;
     reg [7:0] q = 8'd0; reg ack_r = 1'b0;
@@ -70,6 +95,11 @@ module x16_regs (
         if (re && sel) begin
             case (off)
                 12'h000: q <= "X"; 12'h001: q <= "1"; 12'h002: q <= "6"; 12'h003: q <= "_";
+                12'h00C: q <= 8'h01;
+                12'h180: q <= {7'd0, mnt};
+                12'h184: q <= szr[7:0]; 12'h185: q <= szr[15:8]; 12'h186: q <= szr[23:16]; 12'h187: q <= szr[31:24];
+                12'h1A0: q <= {z_v[35:32], 1'b0, 1'b0, z_v[36], z_v[37]};
+                12'h1A4: q <= z_v[7:0]; 12'h1A5: q <= z_v[15:8]; 12'h1A6: q <= z_v[23:16]; 12'h1A7: q <= z_v[31:24];
                 12'h0A0: q <= {ctrl[7:4], hold_bk[1], ctrl[2:0]};
                 12'h0A4: q <= wb[7:0]; 12'h0A5: q <= {5'd0, wb[10:8]};
                 12'h0B0: begin snap[111:96] <= y_v[111:96]; q <= y_v[103:96]; end
