@@ -41,7 +41,7 @@ $0000        RAM bank register (write: bank 0..63 for 512 KB; reads back)      -
 $0001        ROM bank register (0..31)                                         -- also RAM
 $0002-$9EFF  low RAM (DDR2 via cache)
 $9F00-$9F0F  VIA1   $9F10-$9F1F VIA2   $9F20-$9F3F VERA   $9F40-$9F41 YM2151
-$9F42-$9FFF  open bus (expansion; reads $9F, the high address byte, like the board)
+$9F60-$9F6F  TEMP audio diagnostic (x16_adiag)  $9F42-$9F5F,$9F70-$9FFF open bus (expansion; reads $9F, the high address byte, like the board)
 $A000-$BFFF  banked RAM: DDR2 base_ram + bank*8K
 $C000-$FFFF  ROM: DDR2 base_rom + bank*16K (writes ignored)
 ```

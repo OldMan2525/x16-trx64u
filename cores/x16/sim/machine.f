@@ -2,6 +2,7 @@
 ../rtl/trx/x16_clk.v
 ../rtl/trx/x16_cpu.v
 ../rtl/trx/x16_bus.v
+../rtl/trx/x16_adiag.v
 ../rtl/trx/x16_cache.v
 ../rtl/trx/x16_win.v
 ../rtl/trx/x16_smc.v
