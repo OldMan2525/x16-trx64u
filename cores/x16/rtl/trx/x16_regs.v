@@ -43,6 +43,9 @@ module x16_regs (
     // ---- cpu_clk -> clk_m: 2-flop for bits, two agreeing samples for words
     reg [4:0] c_a = 5'd1, c_b = 5'd1;
     always @(posedge clk_m) begin c_a <= {ctrl[4], ctrl[3], ctrl[2], ctrl[1], ctrl[0]}; c_b <= c_a; end
+    // CTRL b3 reads back the pause as it is in effect in the machine domain (the app's freeze status): clk_m -> clk, 2 flops
+    reg [1:0] hold_bk = 2'b00;
+    always @(posedge clk) hold_bk <= {hold_bk[0], c_b[3]};
     assign {m_run, m_hold, m_speed, m_cpu_sel, m_reset} = c_b;
     reg [42:0] x_a = 0, x_b = 0, x_c = 0, x_v = 0;
     always @(posedge clk_m) begin
@@ -66,7 +69,7 @@ module x16_regs (
         if (re && sel) begin
             case (off)
                 12'h000: q <= "X"; 12'h001: q <= "1"; 12'h002: q <= "6"; 12'h003: q <= "_";
-                12'h0A0: q <= ctrl;
+                12'h0A0: q <= {ctrl[7:4], hold_bk[1], ctrl[2:0]};
                 12'h0A4: q <= wb[7:0]; 12'h0A5: q <= {5'd0, wb[10:8]};
                 12'h0B0: begin snap[111:96] <= y_v[111:96]; q <= y_v[103:96]; end
                 12'h0B1: q <= v_addr[15:8];
