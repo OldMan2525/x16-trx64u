@@ -30,7 +30,7 @@ module vera_x16 #(parameter PALETTE_INIT = "palette_ram.mem") (
     output wire signed [15:0] audio_r,
     output wire       audio_strobe,
 
-    // SPI (SD tied off in the top: miso = 1)
+    // SPI (SD card model x16_sd in x16_machine)
     output wire       spi_sck,
     output wire       spi_mosi,
     input  wire       spi_miso,
