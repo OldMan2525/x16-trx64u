@@ -103,6 +103,8 @@ Parallel S batches: {2, 3, 6} then {4, 7, 8} then {5, 11-draft}.
 
 - **2026-11-29: ON THE BOARD** (C64U, release 0.2.0 fork): boots to READY on 65C02 and 65C816 at 8 and 10 MHz, colours right. Bugs: keyboard sends PS/2 set-2 bytes but the KERNAL wants IBM key numbers (bit 7 = up) -> branch x16-keys; quiet hum at idle (58.7 Hz + comb ~17.4 Hz apart near 1 kHz) -> branch x16-audio.
 
+- 2026-11-29 board: FM and PSG notes correct and at the same pitch (the sim "octave low" was a bench error). Hum persists after FMINIT/PSGINIT -> temporary audio diagnostic port $9F60-$9F6F (x16_adiag.v; remove once solved). Menu keys leaked: CTRL b3 PAUSED never confirmed the app's freeze -> fixed (8c838f9). Shift Lock lag/misses also on the Atari ST core: open.
+
 ## 2. After it boots (v1.1)
 - [ ] SD card: VERA SPI -> an SD-card SPI responder that serves 512-byte sectors from an image in DDR2 (app streams `x16.img` /
   `sdcard.img` from the stick into DDR2), later write-back. Gives HOSTFS-free LOAD/SAVE.
