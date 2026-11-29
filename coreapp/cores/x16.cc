@@ -15,6 +15,7 @@
 #include "cores.h"
 #include "engines.h"
 #include "pad.h"
+#include "sectors.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -136,17 +137,50 @@ static int x16_release(CoreCtx *c, char *msg, int msglen)
     return 0;
 }
 
-static int op_service(CoreCtx *c, const OpArgs &, OpOut &)
+static int op_service(CoreCtx *c, const OpArgs &, OpOut &o)
 {
+    engines_of(c);
     pad_pace(c);                                              // the USB pads every period
+    if (sec_service(c, 16)) {                                 // the SD card's sector mailbox: a card is read sector after sector, call again at once
+        o.more = true;
+    }
+    sec_idle(c);                                              // the idle sync of a written image
     return OPE_OK;
 }
+
+// Choose an SD image and start over with it (the KERNAL looks for the card at boot).
+static int op_mount_reset(CoreCtx *c, const OpArgs &a, OpOut &o)
+{
+    if (sec_mount(c, 0, a.s(0), o.msg, o.msglen)) {
+        return OPE_FAILED;
+    }
+    return boot_cold_reset(c, o.msg, o.msglen) ? OPE_FAILED : OPE_OK;
+}
+static const ArgSpec mount_args[] = { ARG_PATH("path") };
+
+static const SectorMediaSpec sd_card = {
+    "SD", 1, X16_SD_MOUNT, 8, X16_FEAT, 0x01, X16_MBOX_STATUS, X16_MBOX_LBA, X16_MBOX_DONE, X16_W_STAGE, 1000, 0xF0,
+};
+static const OpBind sd0[] = { B_INT("unit", 0) };
+static const OpBind mnt_reset[] = { B_FILE("path") };
+static const OpBind mnt[] = { B_FILE("path"), B_INT("unit", 0) };
 
 static const Task tasks[] = {
     { "Reset",              "machine.cold_reset",  0, 0, true },
     { "Reload ROMs, reset", "machine.reload_roms", 0, 0, true },
+    { "Eject the SD image", "sectors.eject",       sd0, 1, false },
     { "Map buttons, pad 1", "menu.pad_map_1",      0, 0, false, 0, 0, false, 0, "input" },
     { "Map buttons, pad 2", "menu.pad_map_2",      0, 0, false, 0, 0, false, 0, "input" },
+};
+
+static const FileAction img_actions[] = {
+    { "Mount SD image and reset", "x16.mount_reset", mnt_reset, 1, true },
+    { "Mount SD image",           "sectors.mount",   mnt,       2, false },
+};
+static const FileType filetypes[] = { { ".img", img_actions, 2 }, { ".bin", img_actions, 2 }, { ".sdcard", img_actions, 2 } };
+
+static const MediaSlot media[] = {
+    { "SD", "x16.sd.image", "sectors.eject", sd0, 1, 0, ".img,.bin,.sdcard", "Mount SD image", 0, 0 },
 };
 
 static void x16_register(OpRegistry &r)
@@ -155,10 +189,12 @@ static void x16_register(OpRegistry &r)
     r.add_op("x16.put_rom", rom_arg, 1, op_put_rom);
     r.add_op("x16.set_cpu", bit_arg, 1, op_cpu);
     r.add_op("x16.set_speed", bit_arg, 1, op_speed);
+    r.add_op("x16.mount_reset", mount_args, 1, op_mount_reset);
     r.add_op("x16.service", 0, 0, op_service);
+    r.add_state("x16.sd.image", sec_state<0>);
 }
 
-static const char *const caps[] = { "pad" };
+static const char *const caps[] = { "pad", "sdcard" };
 
 extern const CoreDesc x16_desc;
 const CoreDesc x16_desc = {
@@ -171,9 +207,9 @@ const CoreDesc x16_desc = {
     1,
     roms, 1,
     settings, 3,
-    tasks, 4,
-    0, 0,
-    0, 0,
+    tasks, 5,
+    filetypes, 3,
+    media, 1,
     // 640 x 480 at scale 2 is 1280 x 960, centred on 1920 x 1080: x0 = 320, y0 = 60
     { 640, 480, 2, 320, 60, 0x01000000u + X16_W_FB, X16_FB_STRIDE_V, 4, X16_FB_LATEST, X16_FRAME_SEQ, X16_FB_BASE, X16_FB_STRIDE },
     { X16_CTRL, X16_CTRL_PAUSE, 200 },
@@ -181,9 +217,9 @@ const CoreDesc x16_desc = {
     "x16.service", 16, false,
     0, 0,
     x16_register,
-    caps, 1,
+    caps, 2,
     false,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,     // id_shared ... own_volume
+    0, 0, 0, 0, 0, &sd_card, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,     // id_shared ... own_volume (sector_media is the sixth)
     &pad_spec,
     0, false,                                  // live_ms, menu_first
     0, 0,                                      // media_flush, media_pending
