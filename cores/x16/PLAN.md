@@ -109,6 +109,8 @@ Parallel S batches: {2, 3, 6} then {4, 7, 8} then {5, 11-draft}.
 
 - 2026-11-29 board, build d602c35: **keyboard complete** (all legends incl. C= graphics; only C=+SHIFT toggles case), **menu keys no longer leak**, **SHIFT LOCK instant**: the host app's hotkey poll (menukeys.cc) pulses BLING lock_off; 20 ms left-SHIFT release filter in x16_top. Audio diag port test: ^G bell comes from VERA (muted by $9F60 = 1/4/8, not by 2). Next: SD card (section 2). Later fine tuning: X16-only keys (e.g. on unused shifted / C= combos), possibly as menu hotkeys.
 
+- 2026-11-29 board, build d66ef1f6 (main 9f61eeb): **SD card works** - DOS"$ directory, CD, SAVE/LOAD/RUN on a 256 MB FAT32 image, Attack of the PETSCII Robots runs. WNS +0.187 ns. A 2.88 MB image showed 0 KB / 2047 GB free and the file was not found: expected, the X16 DOS supports FAT32 only and a 2.88 MB volume cannot be FAT32 (FAT12) - not a core bug.
+
 ## 2. After it boots (v1.1)
 - [~] **SD card** (branch x16-sd, 2026-11-29; sim-verified, not yet on the board). Design: VERA's SPI pins go to a gateware SDHC card in SPI mode,
   `x16_sd.v` (borrowed from `cores/zxnext/trx/zxn_sd.v`: CMD0/1/8/9/10/12/13/16/17/18/24/25/55/58/59, ACMD41; the KERNAL uses only CMD0, 8, 55/41, 58, 17, 24).
