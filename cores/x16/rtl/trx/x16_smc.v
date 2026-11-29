@@ -4,7 +4,7 @@
 // Source: x16-rom kernal/drivers/x16/i2c.s (stop + start between reg write and read, NOT repeated start; master NACKs last byte),
 // ps2data.s (reg 0x30 version: we return 0 -> "old style": keycode via reg 0x07, mouse via 0x21),
 // ps2kbd.s (reg 0x18 kbd cmd status: 0 = not pending; writes to 0x1a ignored).
-// Registers read: 0x07 next PS/2 set-2 byte from FIFO (0 = none; popped when the byte is loaded), all others 0.
+// Registers read: 0x07 next IBM key-number event byte (bit7=up; x16_keys; as the real SMC, ps2kbd.s fetch_key_code) from FIFO (0 = none; popped when the byte is loaded), all others 0.
 // Registers written (first data byte): 0x02 value 0 -> reset_req pulse, 0x03 -> nmi_req pulse. Everything else ignored (ACKed).
 module x16_smc (
     input  wire       clk, input wire rst,
