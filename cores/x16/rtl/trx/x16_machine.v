@@ -127,7 +127,14 @@ module x16_machine (
         else if (wpend & ym_ce) begin if (wage == 2'd1) wpend <= 1'b0; else wage <= wage + 1'b1; end
     end
     wire ym_irq_n; wire signed [15:0] yl, yr; wire ysample;
-    jt51 ym (.rst(rst), .clk(clk), .cen(ym_ce), .cen_p1(cen_p1), .cs_n(!(wpend | ym_cs)), .wr_n(!wpend), .a0(wpend ? wa0 : io_addr[0]),
+    // jt51's shift registers (jt51_sh) only reach their reset value after rst has lasted all stages (32+) of cen_p1 (= 14 clk_m each, ~500 clk);
+    // the SMC reset (200 clk) and the bench reset (20 clk) are too short, leaving garbage in the EG/PG pipelines (X in sim, a random tone on HW).
+    reg [10:0] yrcnt = 11'h7FF;
+    always @(posedge clk) begin
+        if (rst) yrcnt <= 11'h7FF; else if (yrcnt != 0) yrcnt <= yrcnt - 1'b1;
+    end
+    wire ym_rst = rst | (yrcnt != 0);
+    jt51 ym (.rst(ym_rst), .clk(clk), .cen(ym_ce), .cen_p1(cen_p1), .cs_n(!(wpend | ym_cs)), .wr_n(!wpend), .a0(wpend ? wa0 : io_addr[0]),
         .din(wdat), .dout(ym_rd), .ct1(), .ct2(), .irq_n(ym_irq_n), .sample(ysample), .left(yl), .right(yr), .xleft(), .xright());
     reg signed [15:0] yl_q = 0, yr_q = 0;
     always @(posedge clk) if (ysample) begin yl_q <= yl; yr_q <= yr; end
