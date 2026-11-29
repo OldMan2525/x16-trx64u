@@ -3,10 +3,16 @@ area F1 Home
   tab 1 Home
     task Reset (closes the menu)
     task Reload ROMs, reset (closes the menu)
+    media SD
+    fixed Save as config...
+    fixed Load config...
+  tab 0 Drive (a page)
 area F3 Library
   tab 1 Browse
     browser Browse
-
+      filetype .img: Mount SD image and reset | Mount SD image
+      filetype .bin: Mount SD image and reset | Mount SD image
+      filetype .sdcard: Mount SD image and reset | Mount SD image
 area F5 X16
   tab 1 X16
     setting CPU = 65C02 | 65C816 (default 65C02, at next reset)
