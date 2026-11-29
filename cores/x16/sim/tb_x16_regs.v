@@ -4,8 +4,9 @@ module tb_x16_regs;
     reg we = 0, re = 0; reg [16:0] a = 0; reg [7:0] wd = 0; wire [7:0] rd; wire ack;
     wire m_reset, m_cpu_sel, m_speed, m_hold, m_run; wire [10:0] m_wb; wire [15:0] m_p1, m_p2;
     reg [31:0] cyc = 32'h11223344;
+    wire m_mnt, atg; wire [31:0] m_sz; wire [3:0] atag; reg sdp = 1, sdw = 1; reg [3:0] sds = 4'hA; reg [31:0] sdl = 32'h89ABCDEF;
     x16_regs d (.clk(clk), .we(we), .re(re), .addr(a), .wdata(wd), .rdata(rd), .ack(ack), .clk_m(clk_m), .m_reset(m_reset), .m_cpu_sel(m_cpu_sel),
-        .m_speed(m_speed), .m_hold(m_hold), .m_run(m_run), .m_wbadd(m_wb), .m_pad1(m_p1), .m_pad2(m_p2),
+        .m_speed(m_speed), .m_hold(m_hold), .m_run(m_run), .m_wbadd(m_wb), .m_pad1(m_p1), .m_pad2(m_p2), .m_sd_present(m_mnt), .m_sd_sectors(m_sz), .sd_pend(sdp), .sd_wr(sdw), .sd_seq(sds), .sd_lba(sdl), .sd_ack_tgl(atg), .sd_ack_tag(atag),
         .st_addr(16'hFFFC), .st_dev_cyc(cyc), .st_hit(32'hA5A50001), .st_miss(32'h00000002), .st_paused(m_hold));
     integer errs = 0;
     task wr(input [11:0] o, input [7:0] v); begin @(posedge clk); a <= o; wd <= v; we <= 1; @(posedge clk); we <= 0; end endtask
@@ -27,6 +28,15 @@ module tb_x16_regs;
         chk(12'h0B0, 8'hFC); chk(12'h0B1, 8'hFF);
         chk(12'h0B4, 8'h44); chk(12'h0B5, 8'h33); chk(12'h0B6, 8'h22); chk(12'h0B7, 8'h11);
         chk(12'h0B8, 8'h01); chk(12'h0BB, 8'hA5); chk(12'h0BC, 8'h02); chk(12'h0BF, 8'h00);
+        chk(12'h00C, 8'h01);
+        wr(12'h180, 8'h01); wr(12'h184, 8'h78); wr(12'h185, 8'h56); wr(12'h186, 8'h34); wr(12'h187, 8'h12);
+        repeat (20) @(posedge clk_m);
+        if (m_mnt !== 1'b1 || m_sz !== 32'h12345678) begin errs = errs + 1; $display("sd mount/size %b %h", m_mnt, m_sz); end
+        chk(12'h180, 8'h01); chk(12'h184, 8'h78); chk(12'h187, 8'h12);
+        repeat (10) @(posedge clk);
+        chk(12'h1A0, 8'hA3); chk(12'h1A4, 8'hEF); chk(12'h1A5, 8'hCD); chk(12'h1A6, 8'hAB); chk(12'h1A7, 8'h89);
+        wr(12'h1A8, 8'hA0); @(posedge clk);
+        if (atag !== 4'hA) begin errs = errs + 1; $display("ack tag %h", atag); end
         if (errs == 0) $display("PASS tb_x16_regs"); else $display("FAIL tb_x16_regs errs=%0d", errs); $finish;
     end
 endmodule

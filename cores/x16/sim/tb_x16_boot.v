@@ -14,16 +14,32 @@ module tb_x16_boot;
     wire s_req_tgl, s_done_tgl, sw_req_tgl, sw_done_tgl; wire [19:0] s_req_line; wire [127:0] fill; wire [23:0] sw_req_addr; wire [7:0] sw_req_data;
     wire [3:0] vr, vg, vb; wire hs, vs, de, ls, fs; wire signed [15:0] ol, orr; wire ostb;
     defparam m.vera.PALETTE_INIT = "../rtl/src/vera/palette_ram.mem"; // run scripts cd into sim/
+    // SD card: +sd=<image file> mounts it through the registers (sd_app plays the app); without it SD_MOUNT stays 0 (no card)
+    reg cpu = 0; always #5 cpu = ~cpu;
+    wire rg_we, rg_re; wire [16:0] rg_a; wire [7:0] rg_wd, rg_rd; wire m_mnt, ack_tgl; wire [31:0] m_sz; wire [3:0] ack_tag;
+    wire sd_pend, sd_wr; wire [3:0] sd_seq; wire [31:0] sd_lba; wire q_tgl, q_we, q_dn; wire [19:0] q_line; wire [127:0] q_data, q_rdata;
+    wire [4:0] stg_k; wire stg_we; wire [127:0] stg_wl, stg_rl; wire mounted; integer n_reads, n_writes, n_bad;
+    x16_regs regs (.clk(cpu), .we(rg_we), .re(rg_re), .addr(rg_a), .wdata(rg_wd), .rdata(rg_rd), .ack(), .clk_m(clk), .m_reset(), .m_cpu_sel(), .m_speed(), .m_hold(),
+        .m_run(), .m_wbadd(), .m_pad1(), .m_pad2(), .m_sd_present(m_mnt), .m_sd_sectors(m_sz), .sd_pend(sd_pend), .sd_wr(sd_wr), .sd_seq(sd_seq), .sd_lba(sd_lba),
+        .sd_ack_tgl(ack_tgl), .sd_ack_tag(ack_tag), .st_addr(16'd0), .st_dev_cyc(32'd0), .st_hit(32'd0), .st_miss(32'd0), .st_paused(1'b0));
+    sd_app #(.LAT(2000)) app (.clk(cpu), .en(1'b1), .we(rg_we), .re(rg_re), .addr(rg_a), .wdata(rg_wd), .rdata(rg_rd), .stg_k(stg_k), .stg_we(stg_we), .stg_wline(stg_wl),
+        .stg_rline(stg_rl), .n_reads(n_reads), .n_writes(n_writes), .n_bad(n_bad), .mounted(mounted));
+    assign stg_rl = ddr.mem[20'h38000 + stg_k];
+    always @(posedge cpu) if (stg_we) ddr.mem[20'h38000 + stg_k] <= stg_wl;
+    reg [15:0] hold_n = 0; integer hold_clks = 0; always @(posedge clk) if (m.sd_hold) hold_clks <= hold_clks + 1;
     wire [15:0] dbg_addr; wire [31:0] dbg_dev, dbg_hit, dbg_miss;
     x16_machine m (.clk(clk), .reset(reset), .rst_mem(1'b0), .run(run), .cpu_sel(cpu_sel), .speed(speed), .hold(1'b0), .keys(64'd0),
         .pad1(16'd0), .pad2(16'd0), .dma_req_tgl(1'b0), .dma_addr(16'd0), .dma_we(1'b0), .dma_wdata(8'd0), .dma_rom(1'b0), .wbadd(11'd0),
         .dma_done_tgl(), .dma_rdata(), .s_req_tgl(s_req_tgl), .s_req_line(s_req_line), .s_done_tgl(s_done_tgl), .fill(fill),
         .sw_req_tgl(sw_req_tgl), .sw_req_addr(sw_req_addr), .sw_req_data(sw_req_data), .sw_done_tgl(sw_done_tgl),
+        .sd_present(m_mnt), .sd_sectors(m_sz), .sd_pend(sd_pend), .sd_wr(sd_wr), .sd_seq(sd_seq), .sd_lba(sd_lba), .sd_ack_tgl(ack_tgl), .sd_ack_tag(ack_tag),
+        .q_req_tgl(q_tgl), .q_req_line(q_line), .q_req_we(q_we), .q_req_data(q_data), .q_done_tgl(q_dn), .q_rdata(q_rdata),
         .vr(vr), .vg(vg), .vb(vb), .hsync(hs), .vsync(vs), .de(de), .line_start(ls), .frame_start(fs), .out_l(ol), .out_r(orr), .out_strobe(ostb),
         .dbg_addr(dbg_addr), .dbg_dev_cyc(dbg_dev), .dbg_hit(dbg_hit), .dbg_miss(dbg_miss));
     wire owns, e_en, e_rdy, e_wren, e_rdv; wire [2:0] e_cmd; wire [26:0] e_addr; wire [127:0] e_wd, e_rd; wire [15:0] e_mask;
     x16_ddrx ddrx (.ui_clk(ui), .ui_rst(1'b0), .s_req_tgl(s_req_tgl), .s_req_line(s_req_line), .s_done_tgl(s_done_tgl),
         .sw_req_tgl(sw_req_tgl), .sw_req_addr(sw_req_addr), .sw_req_data(sw_req_data), .sw_done_tgl(sw_done_tgl), .fill(fill),
+        .sd_req_tgl(q_tgl), .sd_req_line(q_line), .sd_req_we(q_we), .sd_req_data(q_data), .sd_done_tgl(q_dn), .sd_rdata(q_rdata),
         .owns(owns), .en(e_en), .cmd(e_cmd), .addr(e_addr), .wdata(e_wd), .wmask(e_mask), .wren(e_wren), .rdy(e_rdy), .rd_valid(e_rdv), .rd_data(e_rd));
     snes_ddr2c #(.BASE(32'h01000000)) ddr (.ui_clk(ui), .c_addr(e_addr), .c_cmd(e_cmd), .c_en(e_en), .c_rdy(e_rdy), .c_wdf_data(e_wd),
         .c_wdf_mask(e_mask), .c_wdf_wren(e_wren), .c_rd_data(e_rd), .c_rd_valid(e_rdv));
@@ -76,8 +92,23 @@ module tb_x16_boot;
     end
     always @(posedge clk) if ((done && !go_on) || cycn >= maxms * 25000) begin
         if (go_on) dump_screen;
+        $display("SD: mounted=%0d reads=%0d writes=%0d hold_clks=%0d", mounted, n_reads, n_writes, hold_clks);
         $display("END cyc=%0d vera_wr=%0d data_wr=%0d via=%0d i2c_start=%0d PC=%04h miss=%0d hit=%0d", cycn, v_n, d0_n, via_n, i2c_n, m.addr, dbg_miss, dbg_hit); $finish;
     end
+    // +sdstop=1: every 5 ms look for the marker "SD OK" (screen codes) on the text screen; found -> dump the screen and end
+    integer sdstop = 0; initial if ($value$plusargs("sdstop=%d", sdstop)) ;
+    reg sd_found; integer fx, fy;
+    always @(posedge clk) if (sdstop && cycn != 0 && cycn % 125000 == 0 && !sd_found) begin
+        sd_found = 0;
+        for (fy = 0; fy < 30; fy = fy + 1) for (fx = 0; fx < 76; fx = fx + 1)
+            if (vrb(17'h1B000 + fy * 256 + fx * 2) == 8'h13 && vrb(17'h1B000 + fy * 256 + fx * 2 + 2) == 8'h04 && vrb(17'h1B000 + fy * 256 + fx * 2 + 4) == 8'h20 &&
+                vrb(17'h1B000 + fy * 256 + fx * 2 + 6) == 8'h0F && vrb(17'h1B000 + fy * 256 + fx * 2 + 8) == 8'h0B) sd_found = 1;
+        if (sd_found) begin $display("SD OK FOUND on screen at %0d ms (cyc %0d)", cycn / 25000, cycn); dump_screen;
+            $display("SD: mounted=%0d reads=%0d writes=%0d hold_clks=%0d", mounted, n_reads, n_writes, hold_clks); $finish; end
+    end
+    initial sd_found = 0;
+    // the app's mailbox: every request as it is posted
+    reg pq_ = 0; always @(posedge clk) begin pq_ <= sd_pend; if (sd_pend & ~pq_) $display("%0t MBOX %s lba %0d tag %h (cyc %0d)", $time, sd_wr ? "WRITE" : "READ", sd_lba, sd_seq, cycn); end
     // +text=1: dump the text screen (layer-1 map at VRAM $1B000, 128 tiles/row, 2 bytes per tile) as screen codes, 80x60 shown
     function [7:0] vrb(input [16:0] b);
         reg [31:0] w;
