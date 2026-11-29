@@ -49,6 +49,18 @@ module tb_x16_boot;
         if ((cycn < 500000 ? cycn % 10000 : cycn % 250000) == 0 && cycn != 0) $display("%0t PC~%04h cyc=%0d rombank=%0d rambank=%0d miss=%0d dev=%0d", $time, m.addr, cycn, m.bus.romb, m.bus.ramb, dbg_miss, dbg_dev);
         if (d0_n >= 4000 && !done) begin done = 1; $display("SCREEN CLEAR: %0d DATA writes by %0t, VERA writes %0d", d0_n, $time, v_n); end
     end
+    // +alog=ms: from then on log audio (per VERA strobe) to audio.log: ms va_l va_r ym_l ym_r (held) out_l out_r ; +acnt=N samples (default 4000)
+    reg [255:0] afn; integer alog = -1, acnt = 4000, an = 0, fa;
+    initial begin if ($value$plusargs("alog=%d", alog)) ; if ($value$plusargs("acnt=%d", acnt)) ; if (alog >= 0) begin if (!$value$plusargs("afile=%s", afn)) afn = "audio.log"; fa = $fopen(afn, "w"); end end
+    always @(posedge clk) if (alog >= 0 && cycn >= alog * 25000 && m.out_strobe && an < acnt) begin
+        an <= an + 1;
+        $fwrite(fa, "%0d %0d %0d %0d %0d %0d %0d\n", cycn, m.va_l, m.va_r, m.yl_q, m.yr_q, m.out_l, m.out_r);
+        if (an == acnt - 1) begin $fclose(fa); $finish; end
+    end
+    // +ymlog=1: log YM2151 port writes
+    integer ymlog = 0, ym_n = 0;
+    initial if ($value$plusargs("ymlog=%d", ymlog)) ;
+    always @(posedge clk) if (ymlog && m.io_wr & m.ym_cs && ym_n < 400) begin ym_n <= ym_n + 1; $display("%0t YM wr a0=%0d <= %02h", $time, m.io_addr[0], m.io_wdata); end
     // +tr0=us +tr1=us: log every CPU cycle (addr, R/W, dout/din, rom bank) in a time window (use TAIL=1000000 with run_boot.sh)
     integer tr0 = -1, tr1 = -1;
     initial begin if ($value$plusargs("tr0=%d", tr0)) ; if ($value$plusargs("tr1=%d", tr1)) ; end
