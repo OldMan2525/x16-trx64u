@@ -75,10 +75,11 @@ module x16_top #(
     wire [31:0] st_dev, st_hit, st_miss;
     wire [7:0]  rg_rdata;
     wire        rg_ack;
+    wire mhold;                                     // machine held: app pause or host halt (assigned below)
     x16_regs regs (
         .clk(cpu_clk), .we(cw_we), .re(cw_re), .addr(cw_addr), .wdata(cw_wdata), .rdata(rg_rdata), .ack(rg_ack), .clk_m(clk_m),
         .m_reset(m_reset), .m_cpu_sel(m_cpu_sel), .m_speed(m_speed), .m_hold(m_hold), .m_run(m_run), .m_wbadd(m_wbadd),
-        .m_pad1(m_pad1), .m_pad2(m_pad2), .st_addr(st_addr), .st_dev_cyc(st_dev), .st_hit(st_hit), .st_miss(st_miss));
+        .m_pad1(m_pad1), .m_pad2(m_pad2), .st_addr(st_addr), .st_dev_cyc(st_dev), .st_hit(st_hit), .st_miss(st_miss), .st_paused(mhold));
     // frame-buffer / caps / build / calibration registers and the pixel-layer forward; they answer in the same clock as x16_regs (q registered)
     wire        sel0 = !cw_addr[16] && cw_addr[15:12] == 4'h0;
     wire        sel6 = !cw_addr[16] && cw_addr[15:12] == 4'h6;
@@ -129,9 +130,16 @@ module x16_top #(
         rs_s <= {rs_s[0], cpu_rst};
     end
     wire mreset = m_reset | rq_s[1];
-    wire mhold  = m_hold | ht_s[1];
+    assign mhold = m_hold | ht_s[1];
     (* ASYNC_REG = "TRUE" *) reg [63:0] k_a = 64'd0, k_b = 64'd0; reg [63:0] k_q = 64'd0;
     always @(posedge clk_m) begin k_a <= c64_keys; k_b <= k_a; if (k_a == k_b) k_q <= k_b; end
+    // Keys typed in the app menu must not reach the X16: while the machine is held (menu / freeze / pause) the matrix reads all up, and after
+    // the hold every key that is still down stays blocked until it has been released once (the key that closed the menu types nothing).
+    // Modifiers are never blocked (LSHIFT 15 = also SHIFT LOCK, RSHIFT 52, CTRL 58, C= 61): a locked SHIFT LOCK must keep working.
+    localparam [63:0] K_MODS = (64'd1 << 15) | (64'd1 << 52) | (64'd1 << 58) | (64'd1 << 61);
+    reg [63:0] k_blk = 64'd0;
+    always @(posedge clk_m) if (mhold) k_blk <= ~K_MODS; else k_blk <= k_blk & k_q;
+    wire [63:0] k_m = mhold ? 64'd0 : (k_q & ~k_blk);
 
     // ---------------------------------------------------------------- the machine
     wire        s_req_tgl, s_done_tgl, sw_req_tgl, sw_done_tgl;
@@ -142,7 +150,7 @@ module x16_top #(
     wire [7:0]  m_dma_rdata;
     x16_machine mach (
         .clk(clk_m), .reset(mreset), .rst_mem(rs_s[1]), .run(m_run), .cpu_sel(m_cpu_sel), .speed(m_speed), .hold(mhold),
-        .keys(k_q), .pad1(m_pad1), .pad2(m_pad2),
+        .keys(k_m), .pad1(m_pad1), .pad2(m_pad2),
         .dma_req_tgl(dma_req_tgl), .dma_addr(dma_addr), .dma_we(dma_we), .dma_wdata(dma_wdata), .dma_rom(dma_rom), .wbadd(m_wbadd),
         .dma_done_tgl(m_done), .dma_rdata(m_dma_rdata),
         .s_req_tgl(s_req_tgl), .s_req_line(s_req_line), .s_done_tgl(s_done_tgl), .fill(fill),
