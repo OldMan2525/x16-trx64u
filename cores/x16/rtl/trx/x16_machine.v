@@ -38,6 +38,9 @@ module x16_machine (
     // audio
     output reg signed [15:0] out_l, out_r,
     output reg          out_strobe,
+    // TEMP audio diagnostic (x16_adiag)
+    output wire         ad_force_host, ad_clr_tgl,
+    input  wire [7:0]   ad_host_cnt,
     // debug
     output wire [15:0]  dbg_addr,
     output wire [31:0]  dbg_dev_cyc, dbg_hit, dbg_miss
@@ -63,12 +66,12 @@ module x16_machine (
     wire [15:0] addr; wire [7:0] cpu_dout, cpu_din;
     x16_cpu cpu (.clk(clk), .ce(ce), .reset(rst), .cpu_sel(cpu_sel), .irq_n(irq_n), .nmi_n(nmi_n), .addr(addr), .dout(cpu_dout),
         .din(cpu_din), .we(we), .cyc(cyc), .sync(sync), .e_flag(e_flag), .vpb_n(vpb_n));
-    wire [4:0] io_addr; wire [7:0] io_wdata; wire io_wr, io_rd, via1_cs, via2_cs, vera_cs, ym_cs;
-    wire [7:0] via1_rd, via2_rd, vera_rd, ym_rd;
+    wire [4:0] io_addr; wire [7:0] io_wdata; wire io_wr, io_rd, via1_cs, via2_cs, vera_cs, ym_cs, ad_cs;
+    wire [7:0] via1_rd, via2_rd, vera_rd, ym_rd, ad_rd;
     wire mem_req, mem_we, mem_ack; wire [23:0] mem_addr; wire [7:0] mem_wdata, mem_rdata;
     x16_bus bus (.clk(clk), .reset(rst), .cpu_ce_nco(cpu_ce), .mem_ready(run), .ce(ce), .addr(addr), .dout(cpu_dout), .din(cpu_din),
         .we(we), .cyc(cyc), .vpb_n(vpb_n), .io_addr(io_addr), .io_wdata(io_wdata), .io_wr(io_wr), .io_rd(io_rd),
-        .via1_cs(via1_cs), .via2_cs(via2_cs), .vera_cs(vera_cs), .ym_cs(ym_cs),
+        .via1_cs(via1_cs), .via2_cs(via2_cs), .vera_cs(vera_cs), .ym_cs(ym_cs), .ad_cs(ad_cs), .ad_rdata(ad_rd),
         .via1_rdata(via1_rd), .via2_rdata(via2_rd), .vera_rdata(vera_rd), .ym_rdata(ym_rd),
         .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_ack(mem_ack),
         .dev_cyc(dbg_dev_cyc));
@@ -142,9 +145,16 @@ module x16_machine (
     assign irq_n = !(via1_irq | via2_irq | !vera_irq_n | !ym_irq_n);
 
     // ---- audio mix: (vera + ym) >>> 1 (cannot overflow 16 bits), strobe at VERA's rate
-    wire signed [16:0] sl = va_l + yl_q, sr = va_r + yr_q;
+    wire ad_mv, ad_my, ad_fo;
+    wire signed [15:0] mvl = ad_mv ? 16'sd0 : va_l, mvr = ad_mv ? 16'sd0 : va_r;
+    wire signed [15:0] myl = ad_my ? 16'sd0 : yl_q, myr = ad_my ? 16'sd0 : yr_q;
+    wire signed [16:0] sl = mvl + myl, sr = mvr + myr;
+    wire signed [15:0] nl = ad_fo ? 16'sd0 : (sl >>> 1), nr = ad_fo ? 16'sd0 : (sr >>> 1);
     always @(posedge clk) begin
         out_strobe <= va_strobe;
-        if (va_strobe) begin out_l <= sl >>> 1; out_r <= sr >>> 1; end
+        if (va_strobe) begin out_l <= nl; out_r <= nr; end
     end
+    x16_adiag adiag (.clk(clk), .rst(rst), .cs(ad_cs), .wr(io_wr), .a(io_addr[3:0]), .wdata(io_wdata), .rdata(ad_rd), .strobe(va_strobe),
+        .vera_l(va_l), .ym_l(yl_q), .out_l(nl), .host_cnt(ad_host_cnt), .mute_vera(ad_mv), .mute_ym(ad_my), .force_out(ad_fo),
+        .force_host(ad_force_host), .clr_tgl(ad_clr_tgl));
 endmodule
