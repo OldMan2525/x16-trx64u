@@ -147,6 +147,7 @@ module x16_top #(
     wire [3:0]  vr, vg, vb; wire hs, vs, de, ls, fs;
     wire signed [15:0] out_l, out_r; wire out_strobe;
     wire        m_done, dmar_unused;
+    wire        ad_fh, ad_ct; wire [7:0] ad_hc;   // TEMP audio diagnostic
     wire [7:0]  m_dma_rdata;
     x16_machine mach (
         .clk(clk_m), .reset(mreset), .rst_mem(rs_s[1]), .run(m_run), .cpu_sel(m_cpu_sel), .speed(m_speed), .hold(mhold),
@@ -157,6 +158,7 @@ module x16_top #(
         .sw_req_tgl(sw_req_tgl), .sw_req_addr(sw_req_addr), .sw_req_data(sw_req_data), .sw_done_tgl(sw_done_tgl),
         .vr(vr), .vg(vg), .vb(vb), .hsync(hs), .vsync(vs), .de(de), .line_start(ls), .frame_start(fs),
         .out_l(out_l), .out_r(out_r), .out_strobe(out_strobe),
+        .ad_force_host(ad_fh), .ad_clr_tgl(ad_ct), .ad_host_cnt(ad_hc),
         .dbg_addr(st_addr), .dbg_dev_cyc(st_dev), .dbg_hit(st_hit), .dbg_miss(st_miss));
     // window answer back to cpu_clk: done toggle (3 FF, then two clocks later so rdata has been sampled), data registered
     (* ASYNC_REG = "TRUE" *) reg [2:0] dn_s = 3'b000; reg [1:0] dn_d = 2'b00; reg [7:0] rd_q = 8'd0;
@@ -184,13 +186,20 @@ module x16_top #(
     reg signed [15:0] hl = 16'sd0, hr = 16'sd0;
     always @(posedge clk_m) if (out_strobe) begin hl <= out_l; hr <= out_r; end
     (* ASYNC_REG = "TRUE" *) reg [31:0] a_a = 32'd0, a_b = 32'd0; reg [31:0] a_q = 32'd0;
-    (* ASYNC_REG = "TRUE" *) reg [1:0] mh_s = 2'b11;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] mh_s = 2'b11, fz_s = 2'b00, ct_s = 2'b00;
+    reg ct_d = 1'b0; reg [7:0] h_cnt = 8'd0;   // TEMP audio diagnostic: host-side nonzero-sample count
+    wire [23:0] nal = (mh_s[1] | fz_s[1]) ? 24'sd0 : {a_q[31], a_q[31:16], 7'd0};
+    wire [23:0] nar = (mh_s[1] | fz_s[1]) ? 24'sd0 : {a_q[15], a_q[15:0], 7'd0};
+    assign ad_hc = h_cnt;
     always @(posedge mclk) begin
         a_a <= {hl, hr}; a_b <= a_a; if (a_a == a_b) a_q <= a_b;
         mh_s <= {mh_s[0], mhold | mreset};
+        fz_s <= {fz_s[0], ad_fh}; ct_s <= {ct_s[0], ad_ct}; ct_d <= ct_s[1];
+        if (ct_s[1] != ct_d) h_cnt <= 8'd0;
         if (audio_sample_en) begin
-            audio_l <= mh_s[1] ? 24'sd0 : {a_q[31], a_q[31:16], 7'd0};
-            audio_r <= mh_s[1] ? 24'sd0 : {a_q[15], a_q[15:0], 7'd0};
+            audio_l <= nal;
+            audio_r <= nar;
+            if (nal != 24'd0 && h_cnt != 8'hFF && ct_s[1] == ct_d) h_cnt <= h_cnt + 1'b1;
         end
     end
 
