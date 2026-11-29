@@ -9,8 +9,15 @@
 //  col5: +=KP+ 6A  P  L  -=0C  .=36  :=' 29  @=[ 1B  ,=35
 //  col6: GBP=\ 1D  *=KP* 64  ;=28  HOME=50  RSHIFT(39)  '='=0D  ^=] 1C  /=37
 //  col7: 1  <-=` 01  CTRL=3A  2  SPACE=3D  C==Alt 3C  Q  RUN/STOP=Esc 6E
-// Shift+{CRSR,F1,F3,F5,F7} sends the alternate key (Left/Up/F2/F4/F6/F8) with the shift HIDDEN from the X16 (a shift break is
-// sent before the key and the shift make again after the key is released). RESTORE is not in the matrix: unmapped.
+// Per-key translation (C64 legend wins over the PC legend; X16 default layout ABC/X16 or US, PETSCII mode, keymap/klc/*.klc(patch)):
+// each key has two entries (C64 shift up/down) = {send, ovr, pc_shift, pc_alt, keynum}. ovr=1: the emulated PC modifiers are forced
+// (Shift = pc_shift, Alt = pc_alt) while the key is held; ovr=0: key sent as is, PC shift follows the real C64 shift keys.
+// Press: force set, modifier make/break events are sent first, then the key make (keynum remembered per key). Release: key break,
+// then the modifiers are restored to the real SHIFT / C= state. Shift lock = left shift (same matrix line). Entries (C64 -> sent):
+//   Shift+CRSR/F1/F3/F5/F7 -> Left/Up/F2/F4/F6/F8, shift hidden;  ':' -> PC Shift+; , Shift+: -> '[' ;  ';' ok, Shift+; -> ']'
+//   '@' -> PC Shift+2, Shift+@ -> PC Shift+[ ($BA);  up arrow -> PC Shift+6 ($5E), Shift+up arrow -> PC Shift+` (pi $DE)
+//   Shift+2 -> PC Shift+' (dquote);  Shift+6 -> PC Shift+7 (&);  Shift+7 -> PC ' ;  Shift+8 -> PC Shift+9 ;  Shift+9 -> PC Shift+0
+//   Shift+0, Shift+= -> nothing;  Shift++ -> PC Alt+` ($DB cross);  Shift+* -> PC Shift+] ($C0).  RESTORE is not in the matrix.
 module x16_keys (
     input  wire clk, input wire rst, input wire [63:0] keys,
     output wire [7:0] kb_data, output wire kb_valid, input wire kb_pop
@@ -92,36 +99,62 @@ module x16_keys (
         alt[6]=7'h75;
         alt[7]=7'h53;
     end
-    reg [7:0] mem [0:15]; reg [4:0] wp, rp; reg [5:0] idx; reg [63:0] prev; reg [7:0] altf; // altf[k]: key k (0..7) latched as shifted
+    reg [7:0] mem [0:15]; reg [4:0] wp, rp; reg [5:0] idx;
+    reg [63:0] sent, act, ov, ign; reg [6:0] sk [0:63];
+    reg repL, repR, repA, fv, fa;
     wire [4:0] used = wp - rp;
     assign kb_valid = (wp != rp); assign kb_data = mem[rp[3:0]];
-    wire phys_sh = keys[15] | keys[52];
-    wire supp = |altf;
-    wire is_sh = (idx == 6'd15) | (idx == 6'd52);
-    wire spec = (idx == 6'd2) | (idx == 6'd3) | (idx == 6'd4) | (idx == 6'd5) | (idx == 6'd6) | (idx == 6'd7);
-    wire cur = is_sh ? (keys[idx] & ~supp) : keys[idx];
-    wire chg = cur != prev[idx];
-    wire setalt = spec & keys[idx] & ~prev[idx] & phys_sh;
-    wire altn = spec & (altf[idx[2:0]] | setalt);
-    wire useralt = altn;
-    wire [6:0] code = useralt ? alt[idx[2:0]] : tab[idx];
-    wire sh_sent = prev[15] | prev[52];
+    wire s = keys[15] | keys[52];
+    wire fo = |ov;
+    wire tL = fo ? fv : keys[15], tR = fo ? 1'b0 : keys[52], tA = keys[61] | (fo & fa);
+    wire isM = (idx == 6'd15) | (idx == 6'd52) | (idx == 6'd61);
+    // entry: {send, ovr, pc_shift, pc_alt, keynum}
+    reg [10:0] e;
+    always @* begin
+        e = {1'b1, 1'b0, 2'b00, tab[idx]};
+        case (idx)
+            6'd2, 6'd3, 6'd4, 6'd5, 6'd6, 6'd7: if (s) e = {1'b1, 1'b1, 2'b00, alt[idx[2:0]]};
+            6'd35: if (s) e[10] = 1'b0;                                   // Shift+0: nothing
+            6'd32: if (s) e = {4'b1110, 7'h0B};                           // Shift+9 -> PC Shift+0
+            6'd27: if (s) e = {4'b1110, 7'h0A};                           // Shift+8 -> PC Shift+9
+            6'd24: if (s) e = {4'b1100, 7'h29};                           // Shift+7 -> '
+            6'd19: if (s) e = {4'b1110, 7'h08};                           // Shift+6 -> PC Shift+7
+            6'd59: if (s) e = {4'b1110, 7'h29};                           // Shift+2 -> PC Shift+'
+            6'd45: e = s ? {4'b1100, 7'h1B} : {4'b1110, 7'h28};           // ':' = PC Shift+; ; Shift+: = '['
+            6'd50: if (s) e = {4'b1100, 7'h1C};                           // Shift+; -> ']'
+            6'd46: e = s ? {4'b1110, 7'h1B} : {4'b1110, 7'h03};           // '@' = PC Shift+2 ; Shift+@ = PC Shift+[ ($BA)
+            6'd54: e = s ? {4'b1110, 7'h01} : {4'b1110, 7'h07};           // up arrow = PC Shift+6 ; Shift+ = PC Shift+` (pi)
+            6'd53: if (s) e[10] = 1'b0;                                   // Shift+=: nothing
+            6'd40: if (s) e = {4'b1101, 7'h01};                           // Shift++ -> PC Alt+` ($DB)
+            6'd49: if (s) e = {4'b1110, 7'h1C};                           // Shift+* -> PC Shift+] ($C0)
+            default: ;
+        endcase
+    end
+    wire mmL = tL != repL, mmR = tR != repR, mmA = tA != repA, mm = mmL | mmR | mmA;
     always @(posedge clk) begin
-        if (rst) begin wp <= 0; rp <= 0; idx <= 0; prev <= 64'd0; altf <= 8'd0; end
+        if (rst) begin wp <= 0; rp <= 0; idx <= 0; sent <= 0; act <= 0; ov <= 0; ign <= 0; repL <= 0; repR <= 0; repA <= 0; fv <= 0; fa <= 0; end
         else begin
             if (kb_pop && kb_valid) rp <= rp + 1'b1;
             idx <= idx + 1'b1;
-            // latch "shifted" for a freshly pressed special key (before it is sent) so the shift gets hidden first
-            if (setalt) altf[idx[2:0]] <= 1'b1;
-            if (spec && !keys[idx] && !prev[idx]) altf[idx[2:0]] <= 1'b0; // released before it was sent
-            if (chg && tab[idx] != 7'h00) begin
-                if (cur) begin // make (a shifted special key waits until the shift break has been sent)
-                    if (used < 16 && !(altn && sh_sent)) begin
-                        prev[idx] <= 1'b1; mem[wp[3:0]] <= {1'b0, code}; wp <= wp + 1'b1;
+            if (mm) begin // modifier sync has priority (one event per clock)
+                if (used < 16) begin
+                    mem[wp[3:0]] <= mmL ? {~tL, 7'h2C} : mmR ? {~tR, 7'h39} : {~tA, 7'h3C}; wp <= wp + 1'b1;
+                    if (mmL) repL <= tL; else if (mmR) repR <= tR; else repA <= tA;
+                end
+            end else if (!isM && tab[idx] != 7'h00) begin
+                if (!keys[idx]) begin
+                    ign[idx] <= 1'b0;
+                    if (sent[idx]) begin
+                        if (used < 16) begin sent[idx] <= 1'b0; act[idx] <= 1'b0; ov[idx] <= 1'b0; mem[wp[3:0]] <= {1'b1, sk[idx]}; wp <= wp + 1'b1; end
+                    end else begin act[idx] <= 1'b0; ov[idx] <= 1'b0; end // released before it was sent
+                end else if (act[idx]) begin
+                    if (!sent[idx] && used < 16) begin sent[idx] <= 1'b1; mem[wp[3:0]] <= {1'b0, sk[idx]}; wp <= wp + 1'b1; end
+                end else if (!ign[idx]) begin // fresh press: pick entry, arm (force modifiers); key make follows next round
+                    if (!e[10]) ign[idx] <= 1'b1;
+                    else begin
+                        act[idx] <= 1'b1; sk[idx] <= e[6:0];
+                        if (e[9]) begin ov[idx] <= 1'b1; fv <= e[8]; fa <= e[7]; end
                     end
-                end else if (used < 16) begin // break (shift make returns only after altf is cleared here)
-                    prev[idx] <= 1'b0; mem[wp[3:0]] <= {1'b1, code}; wp <= wp + 1'b1;
-                    if (spec) altf[idx[2:0]] <= 1'b0;
                 end
             end
         end
