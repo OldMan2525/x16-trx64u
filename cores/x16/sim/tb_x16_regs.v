@@ -6,7 +6,7 @@ module tb_x16_regs;
     reg [31:0] cyc = 32'h11223344;
     x16_regs d (.clk(clk), .we(we), .re(re), .addr(a), .wdata(wd), .rdata(rd), .ack(ack), .clk_m(clk_m), .m_reset(m_reset), .m_cpu_sel(m_cpu_sel),
         .m_speed(m_speed), .m_hold(m_hold), .m_run(m_run), .m_wbadd(m_wb), .m_pad1(m_p1), .m_pad2(m_p2),
-        .st_addr(16'hFFFC), .st_dev_cyc(cyc), .st_hit(32'hA5A50001), .st_miss(32'h00000002));
+        .st_addr(16'hFFFC), .st_dev_cyc(cyc), .st_hit(32'hA5A50001), .st_miss(32'h00000002), .st_paused(m_hold));
     integer errs = 0;
     task wr(input [11:0] o, input [7:0] v); begin @(posedge clk); a <= o; wd <= v; we <= 1; @(posedge clk); we <= 0; end endtask
     task chk(input [11:0] o, input [7:0] exp); begin @(posedge clk); a <= o; re <= 1; @(posedge clk); re <= 0; @(posedge clk); @(posedge clk);
