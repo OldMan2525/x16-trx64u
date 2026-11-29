@@ -10,6 +10,14 @@ module tb_x16_smc;
     x16_smc S(.clk(clk), .rst(rst), .sda_in(sda), .scl_in(scl), .sda_oe(sda_oe), .kb_data(kd), .kb_valid(kv), .kb_pop(kp), .reset_req(rq), .nmi_req(nq));
     integer errs = 0; reg [7:0] got; reg ack; integer nrq = 0;
     always @(posedge clk) if (rq) nrq = nrq + 1;
+    // monitor: PC Alt (3C) and Shift (2C/39) reported down together only for the real C=+SHIFT
+    reg pa = 0, ps1 = 0, ps2 = 0;
+    always @(posedge clk) if (kp && kv) begin
+        if (kd[6:0] == 7'h3C) pa = ~kd[7];
+        if (kd[6:0] == 7'h2C) ps1 = ~kd[7];
+        if (kd[6:0] == 7'h39) ps2 = ~kd[7];
+        if (pa && (ps1 || ps2) && !(keys[61] && (keys[15] || keys[52]))) begin errs = errs + 1; $display("FAIL Alt+Shift pair at %0t", $time); end
+    end
     task d; begin #5000; end endtask
     task scl_hi; begin m_scl = 0; d; end endtask
     task scl_lo; begin m_scl = 1; d; end endtask
@@ -60,7 +68,7 @@ module tb_x16_smc;
         keys[24] = 1; #20000; exp(8'hAC); exp(8'h29); exp(0); keys[24] = 0; #20000; exp(8'hA9); exp(8'h2C); exp(0);  // Shift+7 = PC ' (shift hidden)
         keys[35] = 1; #20000; exp(0); keys[35] = 0; #20000; exp(0);                                                  // Shift+0 = nothing
         keys[45] = 1; #20000; exp(8'hAC); exp(8'h1B); exp(0); keys[45] = 0; #20000; exp(8'h9B); exp(8'h2C); exp(0);  // Shift+: = '['
-        keys[40] = 1; #20000; exp(8'hAC); exp(8'h3C); exp(8'h01); exp(0); keys[40] = 0; #20000; exp(8'h81); exp(8'h2C); exp(8'hBC); exp(0); // Shift++ = Alt+`
+        keys[40] = 1; #20000; exp(8'hAC); exp(8'h3C); exp(8'h01); exp(0); keys[40] = 0; #20000; exp(8'h81); exp(8'hBC); exp(8'h2C); exp(0); // Shift++ = Alt+`
         keys[49] = 1; #20000; exp(8'h1C); exp(0); keys[49] = 0; #20000; exp(8'h9C); exp(0);                          // Shift+* = PC Shift+]
         keys[15] = 0; #20000; exp(8'hAC); exp(0);
         // release order: shift released before the key leaves no stuck shift
@@ -69,6 +77,26 @@ module tb_x16_smc;
         keys[15] = 1; #20000; exp(8'h2C); keys[24] = 1; #20000; exp(8'hAC); exp(8'h29); keys[15] = 0; #20000; exp(0);
         keys[24] = 0; #20000; exp(8'hA9); exp(0);                                                                    // Shift+7: shift up first
         keys[15] = 1; #20000; exp(8'h2C); keys[59] = 1; #20000; exp(8'h29); keys[59] = 0; #20000; exp(8'hA9); keys[15] = 0; #20000; exp(8'hAC); exp(0);
+        // --- C= / shift graphics: no case toggle (no Alt+Shift pair) except the real C=+SHIFT ---
+        keys[15] = 1; #20000; exp(8'h2C); keys[57] = 1; #20000; exp(0); keys[57] = 0; #20000; exp(0); keys[15] = 0; #20000; exp(8'hAC); exp(0);  // Shift+<- nothing
+        keys[61] = 1; #20000; exp(8'h3C); keys[57] = 1; #20000; exp(0); keys[57] = 0; #20000; exp(0); keys[61] = 0; #20000; exp(8'hBC); exp(0); // C=+<- nothing
+        keys[15] = 1; #20000; exp(8'h2C); keys[40] = 1; #20000; exp(8'hAC); exp(8'h3C); exp(8'h01); exp(0);                    // Shift++ = Alt+`, shift hidden
+        keys[15] = 0; #20000; exp(0); keys[40] = 0; #20000; exp(8'h81); exp(8'hBC); exp(0);                                    // shift released first
+        keys[15] = 1; #20000; exp(8'h2C); keys[40] = 1; #20000; exp(8'hAC); exp(8'h3C); exp(8'h01); exp(0);
+        keys[40] = 0; #20000; exp(8'h81); exp(8'hBC); exp(8'h2C); exp(0); keys[15] = 0; #20000; exp(8'hAC); exp(0);             // key first: Alt up before Shift down
+        keys[61] = 1; #20000; exp(8'h3C); keys[40] = 1; #20000; exp(8'h0D); exp(0); keys[40] = 0; #20000; exp(8'h8D); exp(0); keys[61] = 0; #20000; exp(8'hBC); exp(0); // C=++ = Alt+= ($A6)
+        keys[61] = 1; #20000; exp(8'h3C); keys[46] = 1; #20000; exp(8'h1B); exp(0); keys[61] = 0; #20000; exp(8'hBC); exp(0);                       // C=+@ = Alt+[ ($A4), C= released first
+        keys[46] = 0; #20000; exp(8'h9B); exp(0);
+        keys[61] = 1; #20000; exp(8'h3C); keys[49] = 1; #20000; exp(8'h1C); exp(0); keys[49] = 0; #20000; exp(8'h9C); exp(0); keys[61] = 0; #20000; exp(8'hBC); exp(0); // C=+* = Alt+] ($DF)
+        keys[61] = 1; #20000; exp(8'h3C);
+        keys[54] = 1; #20000; exp(0); keys[54] = 0; #20000; exp(0);                                                           // C=+up arrow nothing
+        keys[45] = 1; #20000; exp(0); keys[45] = 0; #20000; exp(0);                                                           // C=+: nothing
+        keys[53] = 1; #20000; exp(0); keys[53] = 0; #20000; exp(0);                                                           // C=+= nothing
+        keys[61] = 0; #20000; exp(8'hBC); exp(0);
+        keys[61] = 1; #20000; exp(8'h3C); keys[15] = 1; #20000; exp(8'h2C); exp(0);                                           // real C=+SHIFT: toggle pair allowed
+        keys[40] = 1; #20000; exp(8'h0D); exp(0); keys[40] = 0; #20000; exp(8'h8D); keys[15] = 0; #20000; exp(8'hAC); keys[61] = 0; #20000; exp(8'hBC); exp(0);
+        keys[46] = 1; #20000; exp(8'h2C); exp(8'h03); exp(0); keys[61] = 1; #20000; exp(0);                                   // '@' held, then C=: no Alt while forced Shift
+        keys[46] = 0; #20000; exp(8'h83); exp(8'hAC); exp(8'h3C); exp(0); keys[61] = 0; #20000; exp(8'hBC); exp(0);
         wr(8'h1a, 8'hf3); wr(8'h02, 8'h00); #1000;
         if (nrq !== 1) begin errs = errs + 1; $display("reset_req count %0d", nrq); end
         exp(0);
