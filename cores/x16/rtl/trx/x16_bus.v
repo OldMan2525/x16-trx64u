@@ -25,9 +25,7 @@ module x16_bus #(
   output wire        io_wr,
   output wire        io_rd,
   output wire        via1_cs, via2_cs, vera_cs, ym_cs,
-  output wire        ad_cs,        // TEMP audio diagnostic $9F60-$9F6F (x16_adiag)
   input  wire [7:0]  via1_rdata, via2_rdata, vera_rdata, ym_rdata,
-  input  wire [7:0]  ad_rdata,
   // memory request side
   output reg         mem_req,
   output wire        mem_we,
@@ -61,7 +59,6 @@ assign via1_cs = is_io & (addr[7:4] == 4'h0);
 assign via2_cs = is_io & (addr[7:4] == 4'h1);
 assign vera_cs = is_io & (addr[7:5] == 3'b001);
 assign ym_cs   = is_io & (addr[7:1] == 7'b0100000);
-assign ad_cs   = is_io & (addr[7:4] == 4'h6);
 
 localparam [7:0] RMASK = (8'd1 << RAM_BANKS_LOG2) - 8'd1;
 wire [7:0] rb = ramb & RMASK;
@@ -73,7 +70,7 @@ assign mem_addr = (addr[15:14] == 2'b11) ? {5'd0, vpb_n ? romb : 5'd0, addr[13:0
                   {8'h08, addr};                                           // low RAM 0x080000
 
 assign din = a_reg ? (addr[0] ? {3'b000, romb_sh} : ramb) :
-             a_io  ? (via1_cs ? via1_rdata : via2_cs ? via2_rdata : vera_cs ? vera_rdata : ym_cs ? ym_rdata : ad_cs ? ad_rdata : 8'h9F) :
+             a_io  ? (via1_cs ? via1_rdata : via2_cs ? via2_rdata : vera_cs ? vera_rdata : ym_cs ? ym_rdata : 8'h9F) :
              rd_q;
 
 always @(posedge clk) begin
