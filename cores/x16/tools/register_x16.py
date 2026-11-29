@@ -68,8 +68,21 @@ edit("tools/check_core_id.py", "x16_regs.v", '         ("cores/c64scpu/c64scpu_r
      '         ("cores/x16/rtl/trx/x16_regs.v", "coreapp/cores/x16.cc"),\n')
 
 # 3. image names: build_coreapp.sh and ci/trxapps.sh (both copy the same coreapp.bin to dist/coreapps/<core>.app)
-sub("tools/build_coreapp.sh", " x16 ", "c128 c64scpu amiga diag}", "c128 c64scpu x16 amiga diag}")
-sub("ci/trxapps.sh", " x16 ", "neogeo vc20 c264 pet amiga ddt_mandel", "neogeo vc20 c264 pet x16 amiga ddt_mandel")
+def add_blueprint(path):
+    """Append x16 to the default list of ${BLUEPRINT_CORES:-...} (exactly one such list; works whatever other cores the checkout has)."""
+    def f(t):
+        ms = list(re.finditer(r"BLUEPRINT_CORES:-([^}]*)\}", t))
+        if len(ms) != 1:
+            sys.exit("register_x16: %s: BLUEPRINT_CORES default list matched %d times (want 1)" % (path, len(ms)))
+        m = ms[0]
+        if "x16" in m.group(1).split():
+            return t
+        return t[:m.end(1)] + " x16" + t[m.end(1):]
+    rw(path, f)
+
+
+add_blueprint("tools/build_coreapp.sh")
+add_blueprint("ci/trxapps.sh")
 
 # 4. tests: cores.txt group, run.sh (every unit list that links c64scpu.cc links x16.cc, plus the x16 unit), test_desc.cc table and golden
 edit("tests/coreapp/cores.txt", "\nx16:", "snes: snes.cc snes_regs.h snes_rom.cc snes_rom.h\n", "x16: x16.cc x16_regs.h\n")
