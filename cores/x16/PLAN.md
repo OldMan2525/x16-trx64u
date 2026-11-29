@@ -111,6 +111,8 @@ Parallel S batches: {2, 3, 6} then {4, 7, 8} then {5, 11-draft}.
 
 - 2026-11-29 board, build d66ef1f6 (main 9f61eeb): **SD card works** - DOS"$ directory, CD, SAVE/LOAD/RUN on a 256 MB FAT32 image, Attack of the PETSCII Robots runs. WNS +0.187 ns. A 2.88 MB image showed 0 KB / 2047 GB free and the file was not found: expected, the X16 DOS supports FAT32 only and a 2.88 MB volume cannot be FAT32 (FAT12) - not a core bug.
 
+- 2026-11-29 board (effacd8): Reset, "Mount SD image and reset" and the reset hotkey all restart to READY (x16_init no longer cleared the ROM-loaded flag).
+
 ## 2. After it boots (v1.1)
 - [~] **SD card** (branch x16-sd, 2026-11-29; sim-verified, not yet on the board). Design: VERA's SPI pins go to a gateware SDHC card in SPI mode,
   `x16_sd.v` (borrowed from `cores/zxnext/trx/zxn_sd.v`: CMD0/1/8/9/10/12/13/16/17/18/24/25/55/58/59, ACMD41; the KERNAL uses only CMD0, 8, 55/41, 58, 17, 24).
