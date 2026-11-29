@@ -116,9 +116,8 @@ static const RomSpec roms[1] = {
 static int x16_init(CoreCtx *c, char *, int)
 {
     X16State *s = x16_state(c);
-    s->hold = true;
-    s->run = false;                                           // the ROM is put again (reload, cold reset: the machine starts over)
-    write_ctrl(c);
+    s->hold = true;                                           // run stays: a cold reset restarts the machine on the ROM that is in the DDR2;
+    write_ctrl(c);                                            // the ROM put op clears run itself while it loads (reload)
     c->io->mode_reset(true);
     return 0;
 }
