@@ -20,7 +20,8 @@ module x16_regs (
     output wire [10:0] m_wbadd,
     output wire [15:0] m_pad1, m_pad2,
     input  wire [15:0] st_addr,
-    input  wire [31:0] st_dev_cyc, st_hit, st_miss
+    input  wire [31:0] st_dev_cyc, st_hit, st_miss,
+    input  wire        st_paused            // clk_m: the machine is really held (app pause OR the host's halt for the menu)
 );
     wire [3:0] page = addr[15:12];
     wire [11:0] off = addr[11:0];
@@ -43,9 +44,9 @@ module x16_regs (
     // ---- cpu_clk -> clk_m: 2-flop for bits, two agreeing samples for words
     reg [4:0] c_a = 5'd1, c_b = 5'd1;
     always @(posedge clk_m) begin c_a <= {ctrl[4], ctrl[3], ctrl[2], ctrl[1], ctrl[0]}; c_b <= c_a; end
-    // CTRL b3 reads back the pause as it is in effect in the machine domain (the app's freeze status): clk_m -> clk, 2 flops
+    // CTRL b3 reads back the PAUSED state in effect in the machine domain (app pause or host halt: the app's freeze waits for it): clk_m -> clk, 2 flops
     reg [1:0] hold_bk = 2'b00;
-    always @(posedge clk) hold_bk <= {hold_bk[0], c_b[3]};
+    always @(posedge clk) hold_bk <= {hold_bk[0], st_paused};
     assign {m_run, m_hold, m_speed, m_cpu_sel, m_reset} = c_b;
     reg [42:0] x_a = 0, x_b = 0, x_c = 0, x_v = 0;
     always @(posedge clk_m) begin
