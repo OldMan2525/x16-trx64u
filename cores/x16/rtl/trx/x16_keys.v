@@ -17,7 +17,9 @@
 //   Shift+CRSR/F1/F3/F5/F7 -> Left/Up/F2/F4/F6/F8, shift hidden;  ':' -> PC Shift+; , Shift+: -> '[' ;  ';' ok, Shift+; -> ']'
 //   '@' -> PC Shift+2, Shift+@ -> PC Shift+[ ($BA);  up arrow -> PC Shift+6 ($5E), Shift+up arrow -> PC Shift+` (pi $DE)
 //   Shift+2 -> PC Shift+' (dquote);  Shift+6 -> PC Shift+7 (&);  Shift+7 -> PC ' ;  Shift+8 -> PC Shift+9 ;  Shift+9 -> PC Shift+0
-//   Shift+0, Shift+= -> nothing;  Shift++ -> PC Alt+` ($DB cross);  Shift+* -> PC Shift+] ($C0).  RESTORE is not in the matrix.
+//   Shift+0, Shift+=, Shift+<- -> nothing;  Shift++ -> PC Alt+` ($DB cross, real shift hidden);  Shift+* -> PC Shift+] ($C0).
+//   C= held (own table, no Shift added): ++ -> Alt+= ($A6)  @ -> Alt+[ ($A4)  * -> Alt+] ($DF)  <- ^ : = -> nothing; others Alt+key.
+//   Guard: Alt+Shift is only ever reported down together for the real C=+SHIFT (case toggle); breaks are sent before makes.  RESTORE is not in the matrix.
 module x16_keys (
     input  wire clk, input wire rst, input wire [63:0] keys,
     output wire [7:0] kb_data, output wire kb_valid, input wire kb_pop
@@ -106,31 +108,48 @@ module x16_keys (
     assign kb_valid = (wp != rp); assign kb_data = mem[rp[3:0]];
     wire s = keys[15] | keys[52];
     wire fo = |ov;
-    wire tL = fo ? fv : keys[15], tR = fo ? 1'b0 : keys[52], tA = keys[61] | (fo & fa);
+    wire c = keys[61], sh = s & ~c;   // sh: shift translations apply only without C= (C= has its own table below)
+    wire realCS = c & s;             // the only combination allowed to put Alt+Shift on the X16 (case toggle)
+    wire tL = fo ? fv : keys[15], tR = fo ? 1'b0 : keys[52], tA0 = c | (fo & fa);
+    wire tA = tA0 & ~((tL | tR) & ~realCS);
     wire isM = (idx == 6'd15) | (idx == 6'd52) | (idx == 6'd61);
     // entry: {send, ovr, pc_shift, pc_alt, keynum}
     reg [10:0] e;
     always @* begin
         e = {1'b1, 1'b0, 2'b00, tab[idx]};
         case (idx)
-            6'd2, 6'd3, 6'd4, 6'd5, 6'd6, 6'd7: if (s) e = {1'b1, 1'b1, 2'b00, alt[idx[2:0]]};
-            6'd35: if (s) e[10] = 1'b0;                                   // Shift+0: nothing
-            6'd32: if (s) e = {4'b1110, 7'h0B};                           // Shift+9 -> PC Shift+0
-            6'd27: if (s) e = {4'b1110, 7'h0A};                           // Shift+8 -> PC Shift+9
-            6'd24: if (s) e = {4'b1100, 7'h29};                           // Shift+7 -> '
-            6'd19: if (s) e = {4'b1110, 7'h08};                           // Shift+6 -> PC Shift+7
-            6'd59: if (s) e = {4'b1110, 7'h29};                           // Shift+2 -> PC Shift+'
-            6'd45: e = s ? {4'b1100, 7'h1B} : {4'b1110, 7'h28};           // ':' = PC Shift+; ; Shift+: = '['
-            6'd50: if (s) e = {4'b1100, 7'h1C};                           // Shift+; -> ']'
-            6'd46: e = s ? {4'b1110, 7'h1B} : {4'b1110, 7'h03};           // '@' = PC Shift+2 ; Shift+@ = PC Shift+[ ($BA)
-            6'd54: e = s ? {4'b1110, 7'h01} : {4'b1110, 7'h07};           // up arrow = PC Shift+6 ; Shift+ = PC Shift+` (pi)
-            6'd53: if (s) e[10] = 1'b0;                                   // Shift+=: nothing
-            6'd40: if (s) e = {4'b1101, 7'h01};                           // Shift++ -> PC Alt+` ($DB)
-            6'd49: if (s) e = {4'b1110, 7'h1C};                           // Shift+* -> PC Shift+] ($C0)
+            6'd2, 6'd3, 6'd4, 6'd5, 6'd6, 6'd7: if (sh) e = {1'b1, 1'b1, 2'b00, alt[idx[2:0]]};
+            6'd35: if (sh) e[10] = 1'b0;                                   // Shift+0: nothing
+            6'd32: if (sh) e = {4'b1110, 7'h0B};                           // Shift+9 -> PC Shift+0
+            6'd27: if (sh) e = {4'b1110, 7'h0A};                           // Shift+8 -> PC Shift+9
+            6'd24: if (sh) e = {4'b1100, 7'h29};                           // Shift+7 -> '
+            6'd19: if (sh) e = {4'b1110, 7'h08};                           // Shift+6 -> PC Shift+7
+            6'd59: if (sh) e = {4'b1110, 7'h29};                           // Shift+2 -> PC Shift+'
+            6'd45: e = sh ? {4'b1100, 7'h1B} : {4'b1110, 7'h28};           // ':' = PC Shift+; ; Shift+: = '['
+            6'd50: if (sh) e = {4'b1100, 7'h1C};                           // Shift+; -> ']'
+            6'd46: e = sh ? {4'b1110, 7'h1B} : {4'b1110, 7'h03};           // '@' = PC Shift+2 ; Shift+@ = PC Shift+[ ($BA)
+            6'd54: e = sh ? {4'b1110, 7'h01} : {4'b1110, 7'h07};           // up arrow = PC Shift+6 ; Shift+ = PC Shift+` (pi)
+            6'd53: if (sh) e[10] = 1'b0;                                   // Shift+=: nothing
+            6'd40: if (sh) e = {4'b1101, 7'h01};                           // Shift++ -> PC Alt+` ($DB)
+            6'd49: if (sh) e = {4'b1110, 7'h1C};                           // Shift+* -> PC Shift+] ($C0)
+            6'd57: if (s) e[10] = 1'b0;                                   // Shift+<-: nothing
             default: ;
         endcase
+        if (c) begin // C= held: explicit C= table; no entry = plain key (Alt follows the real C=)
+            e = {1'b1, 1'b0, 2'b00, tab[idx]};
+            case (idx)
+                6'd57, 6'd54, 6'd45, 6'd53: e[10] = 1'b0;                 // C=+<-, C=+up arrow, C=+':', C=+'=': nothing
+                6'd40: e[6:0] = 7'h0D;                                    // C=++ -> Alt+= ($A6)
+                6'd46: e[6:0] = 7'h1B;                                    // C=+@ -> Alt+[ ($A4)
+                6'd49: e[6:0] = 7'h1C;                                    // C=+* -> Alt+] ($DF)
+                default: ;
+            endcase
+        end
     end
     wire mmL = tL != repL, mmR = tR != repR, mmA = tA != repA, mm = mmL | mmR | mmA;
+    // breaks before makes, so Alt and Shift are never down together on the X16 except for the real C=+SHIFT
+    wire bL = mmL & ~tL, bR = mmR & ~tR, bA = mmA & ~tA, anyB = bL | bR | bA;
+    wire selL = anyB ? bL : mmL, selR = anyB ? (~bL & bR) : (~mmL & mmR), selA = anyB ? (~bL & ~bR & bA) : (~mmL & ~mmR & mmA);
     always @(posedge clk) begin
         if (rst) begin wp <= 0; rp <= 0; idx <= 0; sent <= 0; act <= 0; ov <= 0; ign <= 0; repL <= 0; repR <= 0; repA <= 0; fv <= 0; fa <= 0; end
         else begin
@@ -138,8 +157,8 @@ module x16_keys (
             idx <= idx + 1'b1;
             if (mm) begin // modifier sync has priority (one event per clock)
                 if (used < 16) begin
-                    mem[wp[3:0]] <= mmL ? {~tL, 7'h2C} : mmR ? {~tR, 7'h39} : {~tA, 7'h3C}; wp <= wp + 1'b1;
-                    if (mmL) repL <= tL; else if (mmR) repR <= tR; else repA <= tA;
+                    mem[wp[3:0]] <= selL ? {~tL, 7'h2C} : selR ? {~tR, 7'h39} : {~tA, 7'h3C}; wp <= wp + 1'b1;
+                    if (selL) repL <= tL; else if (selR) repR <= tR; else repA <= tA;
                 end
             end else if (!isM && tab[idx] != 7'h00) begin
                 if (!keys[idx]) begin
