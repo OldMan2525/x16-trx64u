@@ -4,6 +4,11 @@
 #ifndef COREAPP_X16_REGS_H
 #define COREAPP_X16_REGS_H
 
+#define X16_FEAT        0x00C           // b0 the SD size register (X16_SD_MOUNT + 4) is in 512 byte sectors
+#define X16_SD_MOUNT    0x180           // b0 a card is present; the size in sectors at +4
+#define X16_MBOX_STATUS 0x1A0           // b0 pending, b1 write, b2 unit, b7:4 request tag (DONE carries it back in b7:4)
+#define X16_MBOX_LBA    0x1A4
+#define X16_MBOX_DONE   0x1A8
 #define X16_CTRL        0x0A0           // b0 reset hold (1 after reset), b1 cpu_sel (0 = 65C02, 1 = 65C816), b2 speed (0 = 8 MHz, 1 = 10 MHz), b3 pause, b4 run (ROM loaded)
 #define X16_CTRL_HOLD   0x01
 #define X16_CTRL_CPU    0x02
@@ -30,6 +35,7 @@
 // DDR2 window offsets (from 0x01000000): ROM 0, low RAM 0x80000 (64 KiB slot), banked RAM 0x100000 (2 MiB slot), frame buffers 0x900000 (= 0x01900000, fixed in x16_top.v).
 // 640 x 480 RGB565 = 1280 bytes per row, 614400 per picture; four buffers at a 1 MiB stride end at 0xD00000. The frame writer must use exactly these.
 #define X16_W_FB        0x900000u
+#define X16_W_STAGE    0x380000u       // the SD staging sector
 #define X16_FB_STRIDE_V 0x100000u
 
 #endif
