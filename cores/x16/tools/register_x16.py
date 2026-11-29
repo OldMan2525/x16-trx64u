@@ -4,7 +4,7 @@ Run from the fork's repo root:  python3 cores/x16/tools/register_x16.py
 Idempotent: every edit is skipped when its marker is already there, and must otherwise match its anchor exactly once (else the script stops
 with the file and the anchor, nothing half-written for that file). Large core: follows c64scpu and snes.
 Not done here (outside the app side): cores/x16/mono/core.toml (id x16, name "Commander X16", app = "blueprint", delivery = "cfw"),
-the logo assets of tools/core_logos (run its build.py), tools/d24_ledger.txt (the D24 gate: no ledger line is added)."""
+the logo assets (committed in cores/x16/logo, made with the build.py edit below), tools/d24_ledger.txt (the D24 gate: no ledger line is added)."""
 import os
 import re
 import sys
@@ -136,7 +136,7 @@ edit(R, '    "x16": "**Commander X16', '    "snes": "**Super Nintendo (large cor
 
 # 7. licences, provenance, status, ROM manual
 edit("LICENSING.md", "Commander X16", "| Super Nintendo (SNES_MiSTer) |", "| Commander X16 (vera-module, jt51, MiSTer P65C816, verilog-6502) | `cores/x16/rtl` | GPL-3.0 overall (jt51, s816); VERA MIT; 65C02 permissive; see NOTICE | |\n", after=False)
-edit("PROVENANCE.md", "| `x16` (Commander X16)", "| `snes` (Super Nintendo) |", "| `x16` (Commander X16) | fvdhoef/vera-module (MIT, VGA path), hoglet67/verilog-6502 `cpu_65c02.v`, MiSTer P65C816 (`s816_*`, from c64scpu), jotego/jt51 (GPL-3.0); upstream commits and sha256 in `cores/x16/rtl/NOTICE` | see `cores/x16/rtl/NOTICE` |\n", after=False)
+edit("PROVENANCE.md", "| `x16` (Commander X16)", "| `snes` (Super Nintendo) |", "| `x16` (Commander X16) | X16Community/vera-module 48.0.1 (MIT, VGA path), hoglet67/verilog-6502 `cpu_65c02.v`, MiSTer P65C816 (`s816_*`, from c64scpu), jotego/jt51 (GPL-3.0); upstream commits and sha256 in `cores/x16/rtl/NOTICE` | see `cores/x16/rtl/NOTICE` |\n", after=False)
 edit("CORES.md", "| Commander X16 |", "| Neo Geo | SNK Neo Geo MVS / AES |", "| Commander X16 | Commander X16, 65C02 or 65C816 | Boots to BASIC in simulation, USB pads; needs your own `rom.bin` | Not on the board; no SD card yet | alpha | in progress |\n", after=False)
 edit("docs/manual/12-roms.md", "| Commander X16 |", "| C64 with SuperCPU (11.20) |", "| Commander X16 | `cores/x16/roms/` | `rom.bin` 262,144 (or 524,288) bytes | The ROM |\n", after=False)
 
