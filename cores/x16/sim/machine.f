@@ -2,13 +2,15 @@
 ../rtl/trx/x16_clk.v
 ../rtl/trx/x16_cpu.v
 ../rtl/trx/x16_bus.v
-../rtl/trx/x16_adiag.v
 ../rtl/trx/x16_cache.v
 ../rtl/trx/x16_win.v
 ../rtl/trx/x16_smc.v
 ../rtl/trx/x16_keys.v
 ../rtl/trx/x16_pad.v
 ../rtl/trx/x16_ddrx.v
+../rtl/trx/x16_sd.v
+../rtl/trx/x16_sdmv.v
+../rtl/trx/x16_sdif.v
 ../rtl/cpu65c02/cpu_65c02_x16.v
 ../rtl/src/cpu65c02/ALU.v
 gen/s816.v

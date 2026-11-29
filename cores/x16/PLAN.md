@@ -41,7 +41,7 @@ $0000        RAM bank register (write: bank 0..63 for 512 KB; reads back)      -
 $0001        ROM bank register (0..31)                                         -- also RAM
 $0002-$9EFF  low RAM (DDR2 via cache)
 $9F00-$9F0F  VIA1   $9F10-$9F1F VIA2   $9F20-$9F3F VERA   $9F40-$9F41 YM2151
-$9F60-$9F6F  TEMP audio diagnostic (x16_adiag)  $9F42-$9F5F,$9F70-$9FFF open bus (expansion; reads $9F, the high address byte, like the board)
+$9F42-$9FFF  open bus (expansion; reads $9F, the high address byte, like the board)
 $A000-$BFFF  banked RAM: DDR2 base_ram + bank*8K
 $C000-$FFFF  ROM: DDR2 base_rom + bank*16K (writes ignored)
 ```
@@ -110,8 +110,28 @@ Parallel S batches: {2, 3, 6} then {4, 7, 8} then {5, 11-draft}.
 - 2026-11-29 board, build d602c35: **keyboard complete** (all legends incl. C= graphics; only C=+SHIFT toggles case), **menu keys no longer leak**, **SHIFT LOCK instant**: the host app's hotkey poll (menukeys.cc) pulses BLING lock_off; 20 ms left-SHIFT release filter in x16_top. Audio diag port test: ^G bell comes from VERA (muted by $9F60 = 1/4/8, not by 2). Next: SD card (section 2). Later fine tuning: X16-only keys (e.g. on unused shifted / C= combos), possibly as menu hotkeys.
 
 ## 2. After it boots (v1.1)
-- [ ] SD card: VERA SPI -> an SD-card SPI responder that serves 512-byte sectors from an image in DDR2 (app streams `x16.img` /
-  `sdcard.img` from the stick into DDR2), later write-back. Gives HOSTFS-free LOAD/SAVE.
+- [~] **SD card** (branch x16-sd, 2026-11-29; sim-verified, not yet on the board). Design: VERA's SPI pins go to a gateware SDHC card in SPI mode,
+  `x16_sd.v` (borrowed from `cores/zxnext/trx/zxn_sd.v`: CMD0/1/8/9/10/12/13/16/17/18/24/25/55/58/59, ACMD41; the KERNAL uses only CMD0, 8, 55/41, 58, 17, 24).
+  The card serves the APP's blocks: each read/write posts a request to a mailbox and the machine is HELD (`hold` into x16_clk, like the menu pause; the
+  hold needs 8 polled bytes, gives up after 2^28 clk_m = 10.7 s) until the app answers; the KERNAL then finds its token at the first poll.
+  - Registers (cpu_clk window, `x16_regs`, same semantics as the Next's): 00C FEAT b0 = 1 (size in 512 byte sectors); 180 SD_MOUNT b0 (RW, the app);
+    184-187 SD_SIZE sectors LE (RW, the app); 1A0 MBOX_STATUS (R: b0 pending, b1 write, b2 unit 0, b7:4 tag); 1A4-1A7 MBOX_LBA (R, LE);
+    1A8 MBOX_DONE (W: answers when b7:4 = the pending tag; the tag is compared in clk_m against the live tag, so a late answer to a given-up request is dropped).
+    CDC: mount/size = two agreeing samples into clk_m; status/LBA = three-sample filter into cpu_clk; DONE = toggle + tag, 3-FF in clk_m.
+  - Staging sector: byte 0x380000 of the core's DDR2 region = `X16_BASE` (0x01000000) + 0x380000, i.e. DDR2 window offset 0x380000 for the app (same window as the
+    frame buffer at 0x900000). Free: ROM 0..0x7FFFF, low RAM 0x80000..0x8FFFF, banked RAM 0x100000..0x17FFFF (slot to 0x2FFFFF), FB 0x900000+.
+    Read request: app writes the 512 bytes there, then DONE. Write request (mb_wr = 1): the card has put the block there before the request is announced.
+  - DDR2 port sharing: no new port. `x16_ddrx` (owner of the host's c_* port) got a THIRD job after the cache's write buffer and line fetch: one UNCACHED 16 byte
+    line read or full write (`sd_req_*`/`sd_done_tgl`/`sd_rdata`, toggle handshakes as the cache's). `x16_sdmv` runs 32 such lines per block (the app writes the sector
+    straight into DDR2, so nothing may come from `x16_cache`; the CPU never touches 0x380000). The CPU/cache path is untouched (an extra idle-state branch only).
+  - SPI timing (rtl/src/vera/spi/spictrl.v, mode 0, MOSI changes at the SCK fall): SCK is a clk_m register; fast = clk/2 (12.5 MHz, high 1 clk, low 1 clk),
+    slow = an edge every 32nd clk of a free-running divider (390 kHz, first edge up to 32 clk after the start). MISO is sampled AT the rising edge (the value of the
+    clock before). The card therefore drives MISO combinationally from (bit index, byte): the index advances one clock after each rise, so the next bit is valid a
+    whole clock before it is sampled; the next byte's first bit comes from `txn`, set by the byte decision 2 clk after the 8th rise (earliest next sample: 3 clk).
+  - Not done: CRC7 of responses and CRC16 of host blocks are not checked; no SD write-protect/removal; one unit.
+  - Benches: `sim/run_sd.sh` (tb_x16_sd: VERA spictrl driven like fat32/sdcard.s, init in slow mode, CMD17 slow/fast autotx, CMD24 + read-back, CMD18+CMD12, CMD25 + stop
+    token, `+badtag=1` tag check, `+ag=` autotx spacing, `+gap=`); `run_boot.sh ... +sd=img +sdstop=1` with `sim/mk_sdimg.py` (64 MB FAT32 image, AUTOBOOT.X16 =
+    `10 PRINT "SD OK"`); `sim/run_all.sh` runs every bench but the boot. App model: `sim/sd_app.v`.
 - [ ] RTC/NVRAM ($6F on I2C, MCP7940N model) with the host's clock if the app exposes one.
 - [ ] Banked RAM size setting 512 KB / 1 MB / 2 MB.
 - [ ] Rockwell/WDC bit instructions (RMB/SMB/BBR/BBS) and WAI/STP in the 65C02 (the real X16 ships a WDC 65C02S); the ROM avoids them, some
