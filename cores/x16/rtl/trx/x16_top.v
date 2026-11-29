@@ -131,8 +131,19 @@ module x16_top #(
     end
     wire mreset = m_reset | rq_s[1];
     assign mhold = m_hold | ht_s[1];
-    (* ASYNC_REG = "TRUE" *) reg [63:0] k_a = 64'd0, k_b = 64'd0; reg [63:0] k_q = 64'd0;
-    always @(posedge clk_m) begin k_a <= c64_keys; k_b <= k_a; if (k_a == k_b) k_q <= k_b; end
+    (* ASYNC_REG = "TRUE" *) reg [63:0] k_a = 64'd0, k_b = 64'd0; reg [63:0] k_r = 64'd0;
+    always @(posedge clk_m) begin k_a <= c64_keys; k_b <= k_a; if (k_a == k_b) k_r <= k_b; end
+    // SHIFT LOCK glitch filter: the host app's hotkey poll (host-app/software/hostapp/menukeys.cc menukeys_sample, and Gideon's
+    // keyboard_c64.cc scan) writes BLING_RX_FLAGS = 1 then 0 each time it runs, which takes a locked SHIFT LOCK out of the matrix for a moment.
+    // A matrix-reading core never sees that; here every blip became a SHIFT up/down event pair queued for the KERNAL (one event per frame),
+    // which delayed keys by ~200 ms and sometimes typed them unshifted. Left SHIFT (index 15, also SHIFT LOCK) is reported released only
+    // after it has read up for 20 ms without a break.
+    localparam integer LS_HOLD = 25000000 / 50;     // 20 ms of clk_m
+    reg [19:0] ls_cnt = 20'd0; reg ls_f = 1'b0;
+    always @(posedge clk_m)
+        if (k_r[15]) begin ls_f <= 1'b1; ls_cnt <= 20'd0; end
+        else if (ls_f) begin if (ls_cnt == LS_HOLD[19:0]) ls_f <= 1'b0; else ls_cnt <= ls_cnt + 20'd1; end
+    wire [63:0] k_q = {k_r[63:16], k_r[15] | ls_f, k_r[14:0]};
     // Keys typed in the app menu must not reach the X16: while the machine is held (menu / freeze / pause) the matrix reads all up, and after
     // the hold every key that is still down stays blocked until it has been released once (the key that closed the menu types nothing).
     // Modifiers are never blocked (LSHIFT 15 = also SHIFT LOCK, RSHIFT 52, CTRL 58, C= 61): a locked SHIFT LOCK must keep working.
