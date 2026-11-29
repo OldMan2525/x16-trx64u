@@ -38,15 +38,18 @@ module tb_x16_smc;
         rd(8'h18); if (got !== 0) errs = errs + 1;
         rd(8'h21); if (got !== 0) errs = errs + 1;
         exp(0);
-        keys[1*8+2] = 1;                       // A (idx 10): 1C
-        #20000; exp(8'h1C); exp(0);
-        keys[1*8+7] = 1;                       // LSHIFT 12
-        keys[0*8+7] = 1;                       // CRSR DN: E0 72
-        #20000; exp(8'hE0); exp(8'h72); exp(8'h12); exp(0);
-        keys[1*8+2] = 0; keys[0*8+7] = 0;      // release A: F0 1C ; DN: E0 F0 72
-        #20000; exp(8'hE0); exp(8'hF0); exp(8'h72); exp(8'hF0); exp(8'h1C); exp(0);
-        keys[1*8+7] = 0; #20000; exp(8'hF0); exp(8'h12); exp(0);
-        keys[7*8+7] = 1; #20000; exp(8'h76); exp(0); keys[7*8+7] = 0; #20000; exp(8'hF0); exp(8'h76);
+        keys[1*8+2] = 1; #20000; exp(8'h1F); exp(0);            // A down (key 1F)
+        keys[1*8+2] = 0; #20000; exp(8'h9F); exp(0);            // A up
+        keys[0*8+1] = 1; #20000; exp(8'h2B); keys[0*8+1] = 0; #20000; exp(8'hAB); exp(0);   // RETURN
+        keys[0*8+2] = 1; #20000; exp(8'h59); keys[0*8+2] = 0; #20000; exp(8'hD9); exp(0);   // CRSR RIGHT
+        keys[1*8+7] = 1; #20000; exp(8'h2C); exp(0);            // LSHIFT down (plain)
+        keys[0*8+2] = 1; #20000; exp(8'hAC); exp(8'h4F); exp(0);// SHIFT+CRSR RT: shift hidden, Left
+        keys[0*8+2] = 0; #20000; exp(8'hCF); exp(8'h2C); exp(0);// Left up, shift back
+        keys[0*8+4] = 1; #20000; exp(8'hAC); exp(8'h71); exp(0);// SHIFT+F1 = F2
+        keys[0*8+4] = 0; #20000; exp(8'hF1); exp(8'h2C); exp(0);
+        keys[1*8+7] = 0; #20000; exp(8'hAC); exp(0);
+        keys[0*8+4] = 1; #20000; exp(8'h70); keys[0*8+4] = 0; #20000; exp(8'hF0); exp(0);   // F1
+        keys[7*8+7] = 1; #20000; exp(8'h6E); keys[7*8+7] = 0; #20000; exp(8'hEE); exp(0);   // STOP=Esc
         wr(8'h1a, 8'hf3); wr(8'h02, 8'h00); #1000;
         if (nrq !== 1) begin errs = errs + 1; $display("reset_req count %0d", nrq); end
         exp(0);
