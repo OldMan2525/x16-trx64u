@@ -129,6 +129,14 @@ Parallel S batches: {2, 3, 6} then {4, 7, 8} then {5, 11-draft}.
     clock before). The card therefore drives MISO combinationally from (bit index, byte): the index advances one clock after each rise, so the next bit is valid a
     whole clock before it is sampled; the next byte's first bit comes from `txn`, set by the byte decision 2 clk after the 8th rise (earliest next sample: 3 clk).
   - Not done: CRC7 of responses and CRC16 of host blocks are not checked; no SD write-protect/removal; one unit.
+  - Results (2026-11-29, 65C02, 8-10 MHz, user's rom.bin): all benches pass (cpu, bus, regs, top, smc, audio, vera, mem, clk, sd; tb_x16_sd also with +badtag=1, +ag=17,
+    +gap=1/5; with the tag check removed +badtag=1 FAILS, so the bench does test it). Boot with the 64 MB FAT32 image (`mk_sdimg.py`, AUTOBOOT.X16 = `10 PRINT "SD OK"`):
+    the KERNAL inits the card, reads MBR (lba 0), the boot sector (2048), FAT (2049) and root dir/file (4066, 4067) = 5 mailbox reads, autoboots, **"SD OK" then READY. at 280 ms**
+    simulated (no card: the SD init timeouts make READY later); the machine was held 655 clk_m in total (the bench app answers within 20 us).
+  - Resources (estimate, no synthesis here): +1 RAMB18 (512 x 8 buffer), about +900 FF (five 128 bit line registers: sd_rdata, wd, sdmv wdata/req data, ddrx sd_rdata) and
+    +800-1000 LUT (16 byte write enables, 16:1 byte muxes, the card FSM): < 1 % of the part. Core WNS was +0.019 ns: the new crossings are unconstrained async groups like the others.
+  - Open: app side (coreapp x16.cc: SD_MOUNT/SD_SIZE, mailbox service through sectors.h, stage_off 0x380000, feat_sectors = bit 0 of 00C); board test; CMD18/25 are only bench-tested
+    (the KERNAL uses single blocks); 65C816 boot with a card not run (the SD logic is CPU independent).
   - Benches: `sim/run_sd.sh` (tb_x16_sd: VERA spictrl driven like fat32/sdcard.s, init in slow mode, CMD17 slow/fast autotx, CMD24 + read-back, CMD18+CMD12, CMD25 + stop
     token, `+badtag=1` tag check, `+ag=` autotx spacing, `+gap=`); `run_boot.sh ... +sd=img +sdstop=1` with `sim/mk_sdimg.py` (64 MB FAT32 image, AUTOBOOT.X16 =
     `10 PRINT "SD OK"`); `sim/run_all.sh` runs every bench but the boot. App model: `sim/sd_app.v`.
