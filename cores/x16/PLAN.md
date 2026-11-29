@@ -105,6 +105,8 @@ Parallel S batches: {2, 3, 6} then {4, 7, 8} then {5, 11-draft}.
 
 - 2026-11-29 board: FM and PSG notes correct and at the same pitch (the sim "octave low" was a bench error). Hum persists after FMINIT/PSGINIT -> temporary audio diagnostic port $9F60-$9F6F (x16_adiag.v; remove once solved). Menu keys leaked: CTRL b3 PAUSED never confirmed the app's freeze -> fixed (8c838f9). Shift Lock lag/misses also on the Atari ST core: open.
 
+- 2026-11-29 board, build 8c838f9: **hum gone** - root cause was the jt51 shift registers not flushed by a too-short reset (fix: ym_rst stretched to >= 2048 clk, eedb53a); the earlier board build predated it. The $9F60 audio diagnostic port (x16_adiag.v, in baea5de) is no longer needed: remove before a release. Keyboard legends mostly right.
+
 ## 2. After it boots (v1.1)
 - [ ] SD card: VERA SPI -> an SD-card SPI responder that serves 512-byte sectors from an image in DDR2 (app streams `x16.img` /
   `sdcard.img` from the stick into DDR2), later write-back. Gives HOSTFS-free LOAD/SAVE.
