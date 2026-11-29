@@ -50,6 +50,25 @@ module tb_x16_smc;
         keys[1*8+7] = 0; #20000; exp(8'hAC); exp(0);
         keys[0*8+4] = 1; #20000; exp(8'h70); keys[0*8+4] = 0; #20000; exp(8'hF0); exp(0);   // F1
         keys[7*8+7] = 1; #20000; exp(8'h6E); keys[7*8+7] = 0; #20000; exp(8'hEE); exp(0);   // STOP=Esc
+        // --- per-key translation (C64 legend) ---
+        // idx = col*8+row: '@' 46, up-arrow 54, ':' 45, '2' 59, '7' 24, '0' 35, '+' 40, '*' 49, LSHIFT 15
+        keys[46] = 1; #20000; exp(8'h2C); exp(8'h03); exp(0); keys[46] = 0; #20000; exp(8'h83); exp(8'hAC); exp(0);   // '@' = PC Shift+2
+        keys[54] = 1; #20000; exp(8'h2C); exp(8'h07); exp(0); keys[54] = 0; #20000; exp(8'h87); exp(8'hAC); exp(0);   // up arrow = PC Shift+6
+        keys[45] = 1; #20000; exp(8'h2C); exp(8'h28); exp(0); keys[45] = 0; #20000; exp(8'hA8); exp(8'hAC); exp(0);   // ':' = PC Shift+;
+        keys[15] = 1; #20000; exp(8'h2C); exp(0);
+        keys[59] = 1; #20000; exp(8'h29); exp(0); keys[59] = 0; #20000; exp(8'hA9); exp(0);                          // Shift+2 = PC Shift+' (")
+        keys[24] = 1; #20000; exp(8'hAC); exp(8'h29); exp(0); keys[24] = 0; #20000; exp(8'hA9); exp(8'h2C); exp(0);  // Shift+7 = PC ' (shift hidden)
+        keys[35] = 1; #20000; exp(0); keys[35] = 0; #20000; exp(0);                                                  // Shift+0 = nothing
+        keys[45] = 1; #20000; exp(8'hAC); exp(8'h1B); exp(0); keys[45] = 0; #20000; exp(8'h9B); exp(8'h2C); exp(0);  // Shift+: = '['
+        keys[40] = 1; #20000; exp(8'hAC); exp(8'h3C); exp(8'h01); exp(0); keys[40] = 0; #20000; exp(8'h81); exp(8'h2C); exp(8'hBC); exp(0); // Shift++ = Alt+`
+        keys[49] = 1; #20000; exp(8'h1C); exp(0); keys[49] = 0; #20000; exp(8'h9C); exp(0);                          // Shift+* = PC Shift+]
+        keys[15] = 0; #20000; exp(8'hAC); exp(0);
+        // release order: shift released before the key leaves no stuck shift
+        keys[15] = 1; #20000; exp(8'h2C); keys[59] = 1; #20000; exp(8'h29); keys[15] = 0; #20000; exp(0);
+        keys[59] = 0; #20000; exp(8'hA9); exp(8'hAC); exp(0);                                                        // Shift+2: shift up first
+        keys[15] = 1; #20000; exp(8'h2C); keys[24] = 1; #20000; exp(8'hAC); exp(8'h29); keys[15] = 0; #20000; exp(0);
+        keys[24] = 0; #20000; exp(8'hA9); exp(0);                                                                    // Shift+7: shift up first
+        keys[15] = 1; #20000; exp(8'h2C); keys[59] = 1; #20000; exp(8'h29); keys[59] = 0; #20000; exp(8'hA9); keys[15] = 0; #20000; exp(8'hAC); exp(0);
         wr(8'h1a, 8'hf3); wr(8'h02, 8'h00); #1000;
         if (nrq !== 1) begin errs = errs + 1; $display("reset_req count %0d", nrq); end
         exp(0);
