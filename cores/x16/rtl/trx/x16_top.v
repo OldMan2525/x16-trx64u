@@ -10,7 +10,7 @@
 //   c_* (real-time port)  <- x16_ddrx   ROM / low RAM / banked RAM of the machine behind x16_cache, X16_BASE byte 0x01000000, 3 MiB used
 //   e_* (general port)    <- x16_pixw   the frame buffer (write only)
 //
-// SD CARD (x16_sd in x16_machine, see PLAN.md section 2): regs 00C FEAT (b0 = size counts sectors), 180 SD_MOUNT, 184-187 SD_SIZE, 1A0 MBOX_STATUS, 1A4-1A7 MBOX_LBA,
+// SD CARD (x16_sd in x16_machine, see docs/DEVELOPMENT.md): regs 00C FEAT (b0 = size counts sectors), 180 SD_MOUNT, 184-187 SD_SIZE, 1A0 MBOX_STATUS, 1A4-1A7 MBOX_LBA,
 //   1A8 MBOX_DONE (x16_regs). The staging sector is DDR2 byte 0x380000 of the core's region (X16_BASE + 0x380000: outside ROM 0, low RAM 0x80000, banked RAM
 //   0x100000-0x17FFFF, frame buffers 0x900000+); its 32 lines move through a third, uncached job of x16_ddrx on c_* (x16_sdmv).
 // FRAME BUFFER for the app (coreapp/cores/x16_regs.h): RGB565, little endian, 640 x 480, stride 1280 bytes per row, four buffers
