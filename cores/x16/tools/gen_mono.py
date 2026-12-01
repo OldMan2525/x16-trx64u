@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Derive the X16 LARGE-core glue from the fork's SNES large core (cores/snes/mono, the model, step 10 of cores/x16/PLAN.md).
+"""Derive the X16 LARGE-core glue from the fork's SNES large core (cores/snes/mono, the model, step 10 of docs/DEVELOPMENT.md).
 
   python3 cores/x16/tools/gen_mono.py [--ref ~/TRX64U-MultiCore] [--check]
 
@@ -133,7 +133,7 @@ def edit_tcl(t):
 
 
 def edit_sh(t):
-    t = t.replace("Super Nintendo", "Commander X16").replace("snes", "x16").replace("(T142)", "(step 10 of cores/x16/PLAN.md)")
+    t = t.replace("Super Nintendo", "Commander X16").replace("snes", "x16").replace("(T142)", "(step 10 of docs/DEVELOPMENT.md)")
     return t
 
 

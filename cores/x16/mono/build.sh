@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the Commander X16 as a LARGE core (step 10 of cores/x16/PLAN.md): the flat full bitstream, and with --app-bin the .cfw.
+# Build the Commander X16 as a LARGE core (step 10 of docs/DEVELOPMENT.md): the flat full bitstream, and with --app-bin the .cfw.
 #
 #   cores/x16/mono/build.sh [--build-dir <name under host/>] [--stop synth|place|route]
 #   cores/x16/mono/build.sh --pack --bit host/build_mono_x16/x16_mono.bit --app-bin <coreapp.bin> [--out <dir>]
