@@ -1,1 +1,17 @@
 cores/x16/sim/rom/
+# ROMs / firmware (user supplied)
+*.rom
+*.ROM
+rom.bin
+roms/
+# build outputs
+*.bit
+*.dcp
+*.cor
+*.cfw
+.Xil/
+*.jou
+*.log
+*.vcd
+*.fst
+build_mono_*/
