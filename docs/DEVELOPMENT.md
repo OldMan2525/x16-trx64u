@@ -1,6 +1,6 @@
 # Development notes (Commander X16 core)
 
-Condensed from the former `cores/x16/PLAN.md` (still in git history).
+Condensed from the former plan and build-steps documents.
 
 ## Architecture
 - Core id `x16`, large (flat, `.cfw`) core: VERA's 128 KB VRAM alone is 32 RAMB36, over the DFX budget.
@@ -23,3 +23,18 @@ Condensed from the former `cores/x16/PLAN.md` (still in git history).
 - A 2.88 MB SD image showed wrong free space (small images); use larger FAT32 images.
 - Temporary audio diagnostic port was removed ($9F60-$9F6F is open bus again).
 TODO(user): review against the latest board results.
+
+## Build steps (large core, in a TRX64U-MultiCore 0.2.0 tree)
+Run one Vivado job at a time.
+1. Copy `cores/x16/` into the host tree on a new branch (`rsync -a --delete <this repo>/cores/x16/ <tree>/cores/x16/`),
+   commit it (`build_core.sh` refuses untracked files), and check that `cores/x16/rtl/src/vera/palette_ram.mem` and
+   `cores/snes/mono/host/top.v` exist. Then `python3 cores/x16/tools/gen_mono.py --check` must print `gen_mono --check: identical`.
+2. Optional benches (iverilog, a few minutes): `cd cores/x16/sim && sh run_top.sh`, last line `TB_X16_TOP PASS`.
+3. Synthesis check of `x16_top` (5 to 10 minutes): `vivado -mode batch -source cores/x16/synth_check.tcl` from the tree's `host/` directory
+   (the repo's Vivado 2024.1 container works). Expect about 32 RAMB36 for VRAM, about 40 to 45 RAMB36-equivalents in total, host about 20;
+   the flat device has 75.
+4. Flat bitstream (about 30 minutes; use tmux): `cores/x16/mono/build.sh --stop route`. Output is `host/build_mono_x16/x16_mono.bit` with
+   `timing.rpt`, `utilization*.rpt`, `route_status.rpt`; check the `WNS` line.
+5. Complete `.cor` (needs the app descriptor `coreapp/cores/x16.cc` registered in the tree): `build_core.sh x16`. The artifact is
+   `x16-<hash>.cor` (+ `.sha256`); rename to `x16.cor` for a release.
+6. Remove `host/build_mono_x16` when done.

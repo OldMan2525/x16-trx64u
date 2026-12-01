@@ -1,6 +1,6 @@
 # Commander X16 core: the source list of the core-side top x16_top (rtl/trx/x16_top.v). Sourced from host/ (Vivado's working directory) by mono/build_mono.tcl and by
 # synth_check.tcl, so the paths are relative to host/. Caller sets x16_out (a directory that exists; this script writes vera_x16_mono.v there).
-#   no ROM, no generated file in the repo: rom.bin comes from the user through the app (PLAN.md section 0).
+#   no ROM, no generated file in the repo: rom.bin comes from the user through the app (docs/DEVELOPMENT.md).
 # Unmodified upstream: rtl/src (fvdhoef/vera-module MIT, hoglet67 cpu_65c02 ALU, jt51 GPL-3, via6522 BSD, s816 GPL-3: rtl/NOTICE); glue and patched copies: rtl/trx, rtl/vera,
 # rtl/cpu65c02. NOT read: rtl/src/vera/top.v (the iCE40 top), rtl/src/vera/main_ram.v (SPRAM; rtl/vera/main_ram_bram.v replaces it), rtl/src/vera/video/* (rtl/vera/video_vga_x16.v).
 if {![info exists x16]} { set x16 ../cores/x16 }

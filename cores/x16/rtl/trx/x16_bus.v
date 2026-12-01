@@ -1,4 +1,4 @@
-// x16_bus: CPU bus <-> memory request port + I/O strobes, on clk_m. See PLAN.md section 0 memory map.
+// x16_bus: CPU bus <-> memory request port + I/O strobes, on clk_m. See docs/DEVELOPMENT.md memory map.
 // ce (to x16_cpu) is cpu_ce_nco, delayed until the cycle's data is ready. addr/we/dout of the CPU are stable between ce pulses,
 // so a memory cycle starts at the NCO tick: mem_req (level) -> mem_ack (1 clk, mem_rdata valid with it) -> ce one clock later with
 // din = latched data. IO reads: io_rd strobe in the tick clock, ce next clock (device rdata must be valid and stable then).
