@@ -16,9 +16,9 @@ Third-party sources are listed with exact upstream commits in `cores/x16/rtl/NOT
 ## TRX64U-MultiCore host files (Alex / Jondalar)
 The files under `cores/x16/mono/host/` are copies of the host shell of
 [TRX64U-MultiCore](https://github.com/jondalar/TRX64U-MultiCore) by Alex (Jondalar), taken via
-`cores/snes/mono/host` of the 0.2.0 line (see `cores/x16/mono/host/FROM`). They stay under that project's
-licence (GPL-3.0-or-later; TODO(user): confirm against the upstream LICENSE) and are used with permission
-pending (decision D9: ask Alex whether they may be public and how he wants to be credited).
+`cores/snes/mono/host` of the 0.2.0 line (see `cores/x16/mono/host/FROM`). They stay under that project's licence (GPL-3.0-or-later), with headers unchanged. Credit: "Copied from TRX64U-MultiCore
+(https://github.com/Jondalar/TRX64U-MultiCore, commit aa45528c2, as recorded in `FROM`; TODO(user): confirm the commit) by Alex Damhuis, GPL-3.0-or-later."
+See `PROVENANCE.md` and `NOTICE`.
 Small edits to the copies are listed in `FROM`.
 
 ## This repository

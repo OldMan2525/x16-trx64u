@@ -31,3 +31,7 @@ Core tag `vX.Y.Z` is built and tested against TRX64U-MultiCore host `X.Y.Z`.
 ## Licence
 GPL-3.0, see [LICENSE](LICENSE); bundled parts keep their own notices (`cores/x16/rtl/NOTICE`).
 The host-shell copies in `cores/x16/mono/host` are credited to Alex (Jondalar), see CREDITS.md.
+
+## Provenance and ROM check
+Third-party and derived parts, with upstream commits and licence terms: `NOTICE` and `PROVENANCE.md`.
+`tools/check_no_roms.sh` (copied from TRX64U-MultiCore, unchanged) scans the repository, or the paths given, for ROM content; it only has Apple //e ROM hashes, so it is not a check for X16 ROM images.
