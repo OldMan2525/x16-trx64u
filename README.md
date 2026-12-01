@@ -10,7 +10,7 @@ TODO(user): confirm the current state of the SD card app side (branch work `x16-
 
 ## Install
 Download `x16.cor` from the [latest release](../../releases/latest/download/x16.cor) and put it in the cores
-folder of the host. TODO(user): confirm the folder; the build produces `x16-<hash>.cor`, rename it to `x16.cor`
+folder of the host. TODO(user): confirm the folder; the build produces `x16-<hash>.cor`, release assets are named `x16.cor` (rename at release time)
 when attaching it to a release.
 
 ## ROM you must supply
@@ -22,7 +22,7 @@ For an SD card, supply a FAT32 image (mounted through the app menu).
 Built inside a TRX64U-MultiCore 0.2.0 tree: this repository is an overlay of it (`cores/x16/...`, `coreapp/cores/x16*`).
 Copy it over a checkout of the fork, register the core (`cores/x16/tools/register_x16.py`) and run
 `build_core.sh x16` (Vivado 2024.1; about 27 min), or `cores/x16/mono/build.sh` for the flat bitstream and
-`--pack-cor` for the `.cor`. Benches: `cores/x16/sim/run_all.sh` (iverilog). See `docs/DEVELOPMENT.md` and `cores/x16/VM_STEPS.md`.
+`--pack-cor` for the `.cor`. Benches: `cores/x16/sim/run_all.sh` (iverilog). See `docs/DEVELOPMENT.md`.
 TODO(user): verify the build from a clean checkout.
 
 ## Versioning
