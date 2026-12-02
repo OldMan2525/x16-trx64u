@@ -91,8 +91,8 @@ module main_ram(
     initial begin: INIT
         integer i;
         for (i=0; i<16384; i=i+1) begin
-            blk10[i] = i;
-            blk32[i] = i;
+            blk10[i] = 0;
+            blk32[i] = 0;
         end
 
         blk10[0] = 32'h00000000;
