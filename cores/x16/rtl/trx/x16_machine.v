@@ -14,6 +14,10 @@ module x16_machine (
     input  wire         hold,
     input  wire [63:0]  keys,
     input  wire [15:0]  pad1, pad2,
+    // IEC serial bus (VIA1 port B; x16-rom kernal/cbm/serial.s). Levels of the bus lines, 1 = high / released: *_o is our pull (0 = pulling the line low, only
+    // while the DDRB bit is 1), *_i is the line as the wired AND of everyone (our own pull included; the host's iec_bus), asynchronous to nothing: clk_m side.
+    output wire         iec_atn_o, iec_clk_o, iec_data_o,
+    input  wire         iec_clk_i, iec_data_i,
     // host window (clk_m domain, toggle handshake as x16_win)
     input  wire         dma_req_tgl,
     input  wire [15:0]  dma_addr,
@@ -113,19 +117,21 @@ module x16_machine (
         .q_req_data(q_req_data), .q_done_tgl(q_done_tgl), .q_rdata(q_rdata));
 
     // ---- VIAs
-    wire via1_irq, via2_irq; wire [7:0] pa1_out, pa1_in, pb_dummy1, pb_dummy2, pa2_out;
+    wire via1_irq, via2_irq; wire [7:0] pa1_out, pa1_in, pb1_out, pb1_in, pb_dummy2, pa2_out;
     wire sda_oe, scl_dummy; wire [7:4] pad_pa;
     reg [7:0] ddra1 = 8'd0;                       // shadow of VIA1 DDRA (the VIA does not export it)
     always @(posedge clk) begin
         if (rst) ddra1 <= 8'd0; else if (io_wr & via1_cs & (io_addr[3:0] == 4'h3)) ddra1 <= io_wdata;
     end
+    x16_iec iec (.clk(clk), .rst(rst), .ddrb_wr(io_wr & via1_cs & (io_addr[3:0] == 4'h2)), .wdata(io_wdata), .pb_out(pb1_out), .pb_in(pb1_in),
+        .iec_atn_o(iec_atn_o), .iec_clk_o(iec_clk_o), .iec_data_o(iec_data_o), .iec_clk_i(iec_clk_i), .iec_data_i(iec_data_i));
     wire sda_line = !(ddra1[0] & !pa1_out[0]) & !sda_oe;
     wire scl_line = !(ddra1[1] & !pa1_out[1]);
     wire pad_latch = ddra1[2] ? pa1_out[2] : 1'b1;
     wire pad_clk   = ddra1[3] ? pa1_out[3] : 1'b1;
     assign pa1_in = {pad_pa, pad_clk, pad_latch, scl_line, sda_line};
     via6522 via1 (.data_out(via1_rd), .data_in(io_wdata), .addr(io_addr[3:0]), .strobe(via1_cs & (io_rd | io_wr)), .we(io_wr), .irq(via1_irq),
-        .porta_out(pa1_out), .porta_in(pa1_in), .portb_out(), .portb_in(8'hFF), .ca1_in(1'b1), .ca2_out(), .ca2_in(1'b1),
+        .porta_out(pa1_out), .porta_in(pa1_in), .portb_out(pb1_out), .portb_in(pb1_in), .ca1_in(1'b1), .ca2_out(), .ca2_in(1'b1),
         .cb1_out(), .cb1_in(1'b1), .cb2_out(), .cb2_in(1'b1), .slow_clock(cpu_ce), .clk(clk), .reset(rst));
     via6522 via2 (.data_out(via2_rd), .data_in(io_wdata), .addr(io_addr[3:0]), .strobe(via2_cs & (io_rd | io_wr)), .we(io_wr), .irq(via2_irq),
         .porta_out(pa2_out), .porta_in(8'hFF), .portb_out(), .portb_in(8'hFF), .ca1_in(1'b1), .ca2_out(), .ca2_in(1'b1),

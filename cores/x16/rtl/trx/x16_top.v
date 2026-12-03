@@ -38,6 +38,8 @@ module x16_top #(
     input  wire        halt_req,                    // sys_clk
     output wire        halted,                      // sys_clk
     output wire        running,                     // sys_clk
+    output wire        iec_atn_o, iec_clk_o, iec_data_o,   // IEC, clk_m, 1 = released (x16_machine)
+    input  wire        iec_clk_i, iec_data_i,              // IEC lines, clk_m, 1 = high
     input  wire [63:0] c64_keys,                    // sys_clk, index col*8+row
     output wire [9:0]  pix_x,
     output wire [8:0]  pix_y,
@@ -169,6 +171,7 @@ module x16_top #(
     x16_machine mach (
         .clk(clk_m), .reset(mreset), .rst_mem(rs_s[1]), .run(m_run), .cpu_sel(m_cpu_sel), .speed(m_speed), .hold(mhold),
         .keys(k_m), .pad1(m_pad1), .pad2(m_pad2),
+        .iec_atn_o(iec_atn_o), .iec_clk_o(iec_clk_o), .iec_data_o(iec_data_o), .iec_clk_i(iec_clk_i), .iec_data_i(iec_data_i),
         .dma_req_tgl(dma_req_tgl), .dma_addr(dma_addr), .dma_we(dma_we), .dma_wdata(dma_wdata), .dma_rom(dma_rom), .wbadd(m_wbadd),
         .dma_done_tgl(m_done), .dma_rdata(m_dma_rdata),
         .s_req_tgl(s_req_tgl), .s_req_line(s_req_line), .s_done_tgl(s_done_tgl), .fill(fill),
