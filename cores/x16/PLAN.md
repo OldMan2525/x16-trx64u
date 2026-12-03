@@ -113,6 +113,8 @@ Parallel S batches: {2, 3, 6} then {4, 7, 8} then {5, 11-draft}.
 
 - 2026-11-29 board (effacd8): Reset, "Mount SD image and reset" and the reset hotkey all restart to READY (x16_init no longer cleared the ROM-loaded flag).
 
+- 2026-12-03 board, build x16-cbd1bf66 (TRX x16-0.2.1, overlay host-0.2.1 9029b1c), WNS +0.079 ns: **real 1541 on device 9 works** (C64U IEC port via host iec_bus; the X16 DOS keeps device 8 for the SD card), **USB mouse works** (MOUSE 1, MX/MY/MB), **RUN/STOP stops BASIC** (sends Pause/Break; Ctrl+C also works). Open: joystick start-up lag in PETSCII Robots (already in 0.2.0, left for testers); a virtual 1541 for D64 images would need a drive emulation and more BRAM.
+
 ## 2. After it boots (v1.1)
 - [~] **SD card** (branch x16-sd, 2026-11-29; sim-verified, not yet on the board). Design: VERA's SPI pins go to a gateware SDHC card in SPI mode,
   `x16_sd.v` (borrowed from `cores/zxnext/trx/zxn_sd.v`: CMD0/1/8/9/10/12/13/16/17/18/24/25/55/58/59, ACMD41; the KERNAL uses only CMD0, 8, 55/41, 58, 17, 24).
