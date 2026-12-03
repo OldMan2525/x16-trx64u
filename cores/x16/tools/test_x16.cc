@@ -12,6 +12,8 @@
 #include "cores.h"
 #include "ops_glue.h"
 #include "pad.h"
+#include "mousesink.h"
+#include "engines.h"
 #include "x16_regs.h"
 
 const CoreDesc *const core_table[] = { &x16_desc, 0 };
@@ -140,6 +142,34 @@ int main()
         CHECK_EQ(r.ctrl(), X16_CTRL_RUN | X16_CTRL_SPEED | X16_CTRL_CPU);
         CHECK_EQ(r.call("x16.set_speed", 0), OPE_OK);
         CHECK_EQ(r.ctrl(), X16_CTRL_RUN | X16_CTRL_CPU);
+    }
+    {   // the USB mouse: reports through the library, the service op paces them into DX / DY / BTN (x16_regs.v 0E0-0E2); DY commits the pair
+        Rig r;
+        r.fs.put(ROMPATH, image(262144));
+        Ui ui;
+        CHECK(r.boot(&ui));
+        CHECK(desc_has_capability(&x16_desc, "mouse"));
+        CHECK(x16_desc.mouse && x16_desc.mouse->kind == MOUSE_COUNTERS);
+        OpResult res;
+        memset(&res, 0, sizeof(res));
+        CHECK_EQ(ops_call(&r.c, "x16.service", 0, 0, &res), OPE_OK);               // engines_of() configures the sink
+        mouse_sink_reset();
+        r.io.log.clear();
+        CHECK(mouse_sink_usb_report(10, -4, 1));
+        CHECK(mouse_sink_usb_report(5, 0, 1));
+        int sx = 0, sy = 0, pairs = 0;
+        for (int i = 0; i < 20; i++) {
+            r.io.delay_ms(16);
+            CHECK_EQ(ops_call(&r.c, "x16.service", 0, 0, &res), OPE_OK);
+        }
+        for (auto &w : r.io.log) {
+            if (w.reg == X16_MOUSE_DX) sx += (int8_t)w.v;
+            if (w.reg == X16_MOUSE_DY) { sy += (int8_t)w.v; pairs++; }
+        }
+        CHECK_EQ(sx, 15);
+        CHECK_EQ(sy, -4);
+        CHECK(pairs >= 1);
+        CHECK_EQ(r.io.regs[X16_MOUSE_BTN], 1);
     }
     DONE("test_x16");
 }
