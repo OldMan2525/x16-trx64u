@@ -2,13 +2,13 @@
 // Protocol (x16-rom kernal/drivers/x16/ps2kbd.s fetch_key_code, keymap/keycode_table.txt): KERNAL reads ONE byte per event
 // from SMC reg 0x07: bit7 = 0 key down / 1 key up, bits6:0 = IBM key number 1..126; 0 = no event. This module emits that
 // byte into a 16-deep FIFO (read by x16_smc). keys[col*8+row] = 1 when pressed (host/c64u_keyboard.v).
-// Mapping (C64 key -> X16 key number; unshifted X16 legend where possible, else same position; Alt = Commodore key, Esc = STOP):
+// Mapping (C64 key -> X16 key number; unshifted X16 legend where possible, else same position; Alt = Commodore key, Pause/Break = STOP):
 //  col0: DEL=Backspace 0F  RETURN=Enter 2B  CRSR RT/LT=Right 59 (Left 4F with shift)  F7=76 (F8 77)  F1=70 (F2 71)
 //        F3=72 (F4 73)  F5=74 (F6 75)  CRSR DN/UP=Down 54 (Up 53 with shift)
 //  col1: 3 W A 4 Z S E LSHIFT(2C)   col2: 5 R D 6 C F T X   col3: 7 Y G 8 B H U V   col4: 9 I J 0 M K O N
 //  col5: +=KP+ 6A  P  L  -=0C  .=36  :=' 29  @=[ 1B  ,=35
 //  col6: GBP=\ 1D  *=KP* 64  ;=28  HOME=50  RSHIFT(39)  '='=0D  ^=] 1C  /=37
-//  col7: 1  <-=` 01  CTRL=3A  2  SPACE=3D  C==Alt 3C  Q  RUN/STOP=Esc 6E
+//  col7: 1  <-=` 01  CTRL=3A  2  SPACE=3D  C==Alt 3C  Q  RUN/STOP=Pause 7E (KERNAL: kbdbuf $03 stop, $83 with Shift = run; Esc is only a PETSCII $1B)
 // Per-key translation (C64 legend wins over the PC legend; X16 default layout ABC/X16 or US, PETSCII mode, keymap/klc/*.klc(patch)):
 // each key has two entries (C64 shift up/down) = {send, ovr, pc_shift, pc_alt, keynum}. ovr=1: the emulated PC modifiers are forced
 // (Shift = pc_shift, Alt = pc_alt) while the key is held; ovr=0: key sent as is, PC shift follows the real C64 shift keys.
@@ -93,7 +93,7 @@ module x16_keys (
         tab[60]=7'h3D;
         tab[61]=7'h3C;
         tab[62]=7'h11;
-        tab[63]=7'h6E;
+        tab[63]=7'h7E;
         alt[2]=7'h4F;
         alt[3]=7'h77;
         alt[4]=7'h71;
