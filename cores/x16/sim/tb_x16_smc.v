@@ -85,7 +85,8 @@ module tb_x16_smc;
         keys[0*8+4] = 0; #20000; exp(8'hF1); exp(8'h2C); exp(0);
         keys[1*8+7] = 0; #20000; exp(8'hAC); exp(0);
         keys[0*8+4] = 1; #20000; exp(8'h70); keys[0*8+4] = 0; #20000; exp(8'hF0); exp(0);   // F1
-        keys[7*8+7] = 1; #20000; exp(8'h6E); keys[7*8+7] = 0; #20000; exp(8'hEE); exp(0);   // STOP=Esc
+        keys[7*8+7] = 1; #20000; exp(8'h7E); keys[7*8+7] = 0; #20000; exp(8'hFE); exp(0);   // STOP=Pause/Break (KERNAL ps2kbd.s: key 126 -> $03; Esc would not stop BASIC)
+        keys[15] = 1; #20000; exp(8'h2C); keys[7*8+7] = 1; #20000; exp(8'h7E); keys[7*8+7] = 0; #20000; exp(8'hFE); keys[15] = 0; #20000; exp(8'hAC); exp(0);   // SHIFT+STOP: shift down, Pause -> KERNAL $83 (RUN)
         // --- per-key translation (C64 legend) ---
         // idx = col*8+row: '@' 46, up-arrow 54, ':' 45, '2' 59, '7' 24, '0' 35, '+' 40, '*' 49, LSHIFT 15
         keys[46] = 1; #20000; exp(8'h2C); exp(8'h03); exp(0); keys[46] = 0; #20000; exp(8'h83); exp(8'hAC); exp(0);   // '@' = PC Shift+2
