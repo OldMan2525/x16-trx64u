@@ -1,6 +1,6 @@
 // X16 (step 10): the Commander X16 (cores/x16/rtl: x16_top = x16_machine + x16_regs + x16_ddrx + x16_pixw + audio) as the layer-2 module of a LARGE core, derived
 // from cores/snes/layer2_snes.v by cores/x16/tools/gen_mono.py: same ports plus clk_m (25 MHz, mono/host/top.v), x16_top instead of snes_core, the app's RAM
-// window (dma_*) answered by the machine, everything the X16 does not have (1541, IEC, cartridge slot, SID sockets, tape, paddles) tied idle as in the SNES core.
+// window (dma_*) answered by the machine, everything the X16 does not have (1541, cartridge slot, SID sockets, tape, paddles) tied idle as in the SNES core. The IEC bus (VIA1 port B) is the host's iec_bus (no drive) to the C64U port.
 // Machine memory: DDR2 port c_*; picture: DDR2 port e_*; both documented in rtl/trx/x16_top.v.
 `timescale 1ns / 1ps
 module layer2_x16 #(
@@ -262,6 +262,7 @@ module layer2_x16 #(
     // machine as well. The request stops the machine's clock enable at the next tick. c64_halted answers when the machine is held and the picture writer
     // has nothing on its way to the DDR2 (snes_core `halted`).
     wire n_running, n_halted;
+    wire x_atn_o, x_clk_o, x_data_o, x_clk_i, x_data_i;           // IEC, clk_m, 1 = high / released
     x16_top #(.X16_BASE_W(27'h0800000)) x16 (
         .sys_clk(sys_clk), .sys_rst(sys_rst), .cpu_clk(cpu_clk), .cpu_rst(cpu_rst), .clk_m(clk_m), .mclk(mclk), .ui_clk(ui_clk), .ui_rst(ui_rst),
         .reset_req(core_reset_req), .halt_req(c64_halt_req | mc_halt_s[1] | machine_ctl[1]), .halted(n_halted), .running(n_running),
@@ -272,7 +273,8 @@ module layer2_x16 #(
         .dma_done_tgl(dma_done_tgl), .dma_rdata_q(dma_rdata_q), .j_rdata(trx_j_rdata),
         .e_addr(e_addr), .e_cmd(e_cmd), .e_en(e_en), .e_rdy(e_rdy), .e_wdf_data(e_wdf_data), .e_wdf_mask(e_wdf_mask), .e_wdf_wren(e_wdf_wren),
         .c_addr(c_addr), .c_cmd(c_cmd), .c_en(c_en), .c_rdy(c_rdy), .c_wdf_data(c_wdf_data), .c_wdf_mask(c_wdf_mask), .c_wdf_wren(c_wdf_wren),
-        .c_rd_data(c_rd_data), .c_rd_valid(c_rd_valid));
+        .c_rd_data(c_rd_data), .c_rd_valid(c_rd_valid),
+        .iec_atn_o(x_atn_o), .iec_clk_o(x_clk_o), .iec_data_o(x_data_o), .iec_clk_i(x_clk_i), .iec_data_i(x_data_i));
     assign c64_halted = n_halted;
     assign c64_leds = {4'b0000, n_running};
     assign pix_color = 4'd0;
@@ -308,12 +310,24 @@ module layer2_x16 #(
     assign drv_data_o = 1'b1;
     assign drive_dbg = 256'd0;
     assign drive_leds_n = 3'b111;
-    assign c64_atn_o = 1'b1;
-    assign c64_clk_o = 1'b1;
-    assign c64_data_o = 1'b1;
-    assign IEC_ATN_O = 1'b0;
-    assign IEC_CLOCK_O = 1'b0;
-    assign IEC_DATA_O = 1'b0;
+    // IEC bus: VIA1 port B of the machine (clk_m) <-> the C64U's IEC port through the host's iec_bus (as cores/vc20): wired AND with the board pins, 2-flop synchronisers
+    // into clk_m (inside iec_bus), port_off = the app / JTAG switch (and the host's decouple / port lock). No internal drive (drv_* idle). Levels: 1 = high; the
+    // board pins are 1 = low (handled in iec_bus). The c64_*_o outputs are the machine's pulls, for the host's debug register 0x24.
+    wire b_atn_i, b_clk_i, b_data_i, b_drv_atn_i, b_drv_clk_i, b_drv_data_i;
+    assign c64_atn_o = x_atn_o;
+    assign c64_clk_o = x_clk_o;
+    assign c64_data_o = x_data_o;
+    assign x_clk_i = b_clk_i;
+    assign x_data_i = b_data_i;
+    iec_bus iec (
+        .clk(clk_m), .c64_atn_o(x_atn_o), .c64_clk_o(x_clk_o), .c64_data_o(x_data_o),
+        .c64_atn_i(b_atn_i), .c64_clk_i(b_clk_i), .c64_data_i(b_data_i),
+        .cpu_clk(cpu_clk), .drv_clk_o(1'b1), .drv_data_o(1'b1),
+        .drv_atn_i(b_drv_atn_i), .drv_clk_i(b_drv_clk_i), .drv_data_i(b_drv_data_i),
+        .port_off(iec_port_off),
+        .port_atn_i(IEC_ATN_I), .port_clk_i(IEC_CLOCK_I), .port_data_i(IEC_DATA_I),
+        .port_atn_o(IEC_ATN_O), .port_clk_o(IEC_CLOCK_O), .port_data_o(IEC_DATA_O)
+    );
 
     // idle values of everything the SNES does not use (the decoupler's values, top.v)
     assign SLOT_ADDRDIR = 1'b1;

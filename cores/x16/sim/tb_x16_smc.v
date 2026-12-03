@@ -6,8 +6,9 @@ module tb_x16_smc;
     reg m_sda = 0, m_scl = 0; // 1 = master pulls low
     wire sda_oe; wire [7:0] kd; wire kv, kp; wire rq, nq;
     wire sda = ~m_sda & ~sda_oe, scl = ~m_scl;
+    reg ms_stb = 0; reg [7:0] ms_dx = 0, ms_dy = 0; reg [2:0] ms_btn = 0; reg [7:0] g0, g1, g2;
     x16_keys K(.clk(clk), .rst(rst), .keys(keys), .kb_data(kd), .kb_valid(kv), .kb_pop(kp));
-    x16_smc S(.clk(clk), .rst(rst), .sda_in(sda), .scl_in(scl), .sda_oe(sda_oe), .kb_data(kd), .kb_valid(kv), .kb_pop(kp), .reset_req(rq), .nmi_req(nq));
+    x16_smc S(.clk(clk), .rst(rst), .sda_in(sda), .scl_in(scl), .sda_oe(sda_oe), .kb_data(kd), .kb_valid(kv), .kb_pop(kp), .ms_stb(ms_stb), .ms_dx(ms_dx), .ms_dy(ms_dy), .ms_btn(ms_btn), .reset_req(rq), .nmi_req(nq));
     integer errs = 0; reg [7:0] got; reg ack; integer nrq = 0;
     always @(posedge clk) if (rq) nrq = nrq + 1;
     // monitor: PC Alt (3C) and Shift (2C/39) reported down together only for the real C=+SHIFT
@@ -40,8 +41,35 @@ module tb_x16_smc;
     end endtask
     task exp(input [7:0] e); begin rd(8'h07); if (got !== e) begin errs = errs + 1; $display("FAIL got %h exp %h", got, e); end end endtask
     task wr(input [7:0] r, input [7:0] v); begin start; wbyte(8'h84); wbyte(r); wbyte(v); stop; end endtask
+    task pulse(input integer dx, input integer dy); begin @(posedge clk); ms_dx <= dx[7:0]; ms_dy <= dy[7:0]; ms_stb <= 1; @(posedge clk); ms_stb <= 0; repeat (4) @(posedge clk); end endtask
+    task rd3; begin  // old style mouse fetch: reg 0x21, first byte, next, next (ACK, ACK, NACK), one transaction
+        start; wbyte(8'h84); wbyte(8'h21); stop; start; wbyte(8'h85); if (!ack) errs = errs + 1;
+        rbyte(0); g0 = got; rbyte(0); g1 = got; rbyte(1); g2 = got; stop;
+    end endtask
+    task mexp(input [7:0] e0, input [7:0] e1, input [7:0] e2); begin rd3;
+        if (g0 !== e0 || g1 !== e1 || g2 !== e2) begin errs = errs + 1; $display("FAIL mouse got %h %h %h exp %h %h %h", g0, g1, g2, e0, e1, e2); end
+    end endtask
     initial begin
         #200 rst = 0;
+        mexp(0,0,0);
+        pulse(5, 3); mexp(8'h28, 8'h05, 8'hFD); mexp(0,0,0);             // right 5, down 3 -> PS/2 y = -3
+        pulse(-10, -4); mexp(8'h18, 8'hF6, 8'h04); mexp(0,0,0);          // left 10, up 4
+        pulse(127, 0); pulse(127, 0); pulse(127, 0);                      // 381: 255, then 126
+        mexp(8'h08, 8'hFF, 8'h00); mexp(8'h08, 8'h7E, 8'h00); mexp(0,0,0);
+        pulse(-128, 0); pulse(-128, 0); pulse(-128, 0);                   // -384: -256, then -128
+        mexp(8'h18, 8'h00, 8'h00); mexp(8'h18, 8'h80, 8'h00); mexp(0,0,0);
+        pulse(0, 127); pulse(0, 127); pulse(0, 127);                      // down 381: PS/2 y -256 (ys, 00), then -125
+        mexp(8'h28, 8'h00, 8'h00); mexp(8'h28, 8'h00, 8'h83); mexp(0,0,0);
+        ms_btn = 3'b001; #20000; mexp(8'h09, 0, 0); mexp(0,0,0);          // left down: one packet, then nothing
+        ms_btn = 3'b111; #20000; mexp(8'h0F, 0, 0); mexp(0,0,0);
+        ms_btn = 3'b100; #20000; mexp(8'h0C, 0, 0); mexp(0,0,0);
+        ms_btn = 3'b010; pulse(1, -1); mexp(8'h0A, 8'h01, 8'h01); mexp(0,0,0);   // buttons with motion
+        ms_btn = 3'b000; #20000; mexp(8'h08, 0, 0); mexp(0,0,0);
+        pulse(50, 50); rd(8'h22); if (got !== 0) errs = errs + 1; mexp(0,0,0);   // mouse_config: device ID 0, backlog dropped
+        pulse(2, 0); rd(8'h21); if (got !== 8'h08) begin errs = errs + 1; $display("single byte read %h", got); end   // one byte read takes the packet too
+        mexp(0,0,0);
+        keys[1*8+2] = 1; pulse(7, 0); #20000; exp(8'h1F); mexp(8'h08, 8'h07, 8'h00); keys[1*8+2] = 0; #20000; exp(8'h9F); exp(0);   // keys and mouse side by side
+
         rd(8'h30); if (got !== 0) begin errs = errs + 1; $display("ver"); end
         rd(8'h18); if (got !== 0) errs = errs + 1;
         rd(8'h21); if (got !== 0) errs = errs + 1;
@@ -57,7 +85,8 @@ module tb_x16_smc;
         keys[0*8+4] = 0; #20000; exp(8'hF1); exp(8'h2C); exp(0);
         keys[1*8+7] = 0; #20000; exp(8'hAC); exp(0);
         keys[0*8+4] = 1; #20000; exp(8'h70); keys[0*8+4] = 0; #20000; exp(8'hF0); exp(0);   // F1
-        keys[7*8+7] = 1; #20000; exp(8'h6E); keys[7*8+7] = 0; #20000; exp(8'hEE); exp(0);   // STOP=Esc
+        keys[7*8+7] = 1; #20000; exp(8'h7E); keys[7*8+7] = 0; #20000; exp(8'hFE); exp(0);   // STOP=Pause/Break (KERNAL ps2kbd.s: key 126 -> $03; Esc would not stop BASIC)
+        keys[15] = 1; #20000; exp(8'h2C); keys[7*8+7] = 1; #20000; exp(8'h7E); keys[7*8+7] = 0; #20000; exp(8'hFE); keys[15] = 0; #20000; exp(8'hAC); exp(0);   // SHIFT+STOP: shift down, Pause -> KERNAL $83 (RUN)
         // --- per-key translation (C64 legend) ---
         // idx = col*8+row: '@' 46, up-arrow 54, ':' 45, '2' 59, '7' 24, '0' 35, '+' 40, '*' 49, LSHIFT 15
         keys[46] = 1; #20000; exp(8'h2C); exp(8'h03); exp(0); keys[46] = 0; #20000; exp(8'h83); exp(8'hAC); exp(0);   // '@' = PC Shift+2

@@ -1,4 +1,5 @@
 ../rtl/trx/x16_machine.v
+../rtl/trx/x16_iec.v
 ../rtl/trx/x16_clk.v
 ../rtl/trx/x16_cpu.v
 ../rtl/trx/x16_bus.v

@@ -16,6 +16,7 @@
 #include "engines.h"
 #include "pad.h"
 #include "sectors.h"
+#include "mousesink.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -140,6 +141,7 @@ static int op_service(CoreCtx *c, const OpArgs &, OpOut &o)
 {
     engines_of(c);
     pad_pace(c);                                              // the USB pads every period
+    mouse_sink_pace(c);                                       // the USB mouse: a delta pair per interval into X16_MOUSE_DX/DY (the SMC makes PS/2 packets of it)
     if (sec_service(c, 16)) {                                 // the SD card's sector mailbox: a card is read sector after sector, call again at once
         o.more = true;
     }
@@ -193,7 +195,9 @@ static void x16_register(OpRegistry &r)
     r.add_state("x16.sd.image", sec_state<0>);
 }
 
-static const char *const caps[] = { "pad", "sdcard" };
+// The USB mouse as counters (mousesink.h): DY commits the pair, the SMC (x16_smc.v) turns the deltas into PS/2 packets for the KERNAL (step 127 = one PS/2 packet)
+static const MouseSinkSpec mouse = { X16_MOUSE_DX, X16_MOUSE_DY, X16_MOUSE_BTN, 4000, 127, 2, MOUSE_COUNTERS };
+static const char *const caps[] = { "pad", "sdcard", "mouse" };
 
 extern const CoreDesc x16_desc;
 const CoreDesc x16_desc = {
@@ -216,9 +220,9 @@ const CoreDesc x16_desc = {
     "x16.service", 16, false,
     0, 0,
     x16_register,
-    caps, 2,
+    caps, 3,
     false,
-    0, 0, 0, 0, 0, &sd_card, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,     // id_shared ... own_volume (sector_media is the sixth)
+    0, 0, 0, 0, 0, &sd_card, &mouse, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,     // id_shared ... own_volume (sector_media is the sixth)
     &pad_spec,
     0, false,                                  // live_ms, menu_first
     0, 0,                                      // media_flush, media_pending
