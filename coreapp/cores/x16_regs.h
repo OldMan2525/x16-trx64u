@@ -19,6 +19,9 @@
 #define X16_ADDR        0x0B0           // debug: CPU address sample; 0B4 DEV_CYC, 0B8 N_HIT, 0BC N_MISS (32 bit)
 #define X16_PAD1        0x0F4           // 16 bit, low byte first, the high byte commits (bit n = pad button n: Up Down Left Right B Y Select Start A X L R)
 #define X16_PAD2        0x0F6
+#define X16_MOUSE_DX    0x0E0           // W signed 8 bit x delta (right +), staged; USB y is down +
+#define X16_MOUSE_DY    0x0E1           // W signed 8 bit y delta (down +): the write commits the pair
+#define X16_MOUSE_BTN   0x0E2           // RW b0 left, b1 right, b2 middle
 
 // The frame writer (SNES convention: FB_LATEST b7 valid / b1:0 buffer, FRAME_SEQ, FB_BASE and FB_STRIDE 32 bit little endian, written by the app from the descriptor)
 #define X16_FB_LATEST   0x0C0
