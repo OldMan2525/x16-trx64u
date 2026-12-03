@@ -80,7 +80,7 @@ module tb_x16_top;
     wire [9:0] pix_x; wire [8:0] pix_y; wire halted, running; wire signed [23:0] al, ar; wire [31:0] jr; wire px_we, px_re;
     reg [4:0] asen_div = 0; reg asen = 0;
     always @(posedge mclk) begin asen_div <= (asen_div == 255 % 32) ? 0 : asen_div + 1; asen <= (asen_div == 0); end
-    x16_top top (.sys_clk(sys), .sys_rst(rst_c), .cpu_clk(cpu), .cpu_rst(rst_c), .clk_m(clk), .mclk(mclk), .ui_clk(ui), .ui_rst(rst_u),
+    x16_top top (.iec_clk_i(1'b1), .iec_data_i(1'b1), .sys_clk(sys), .sys_rst(rst_c), .cpu_clk(cpu), .cpu_rst(rst_c), .clk_m(clk), .mclk(mclk), .ui_clk(ui), .ui_rst(rst_u),
         .reset_req(1'b0), .halt_req(1'b0), .halted(halted), .running(running), .c64_keys(64'd0), .pix_x(pix_x), .pix_y(pix_y),
         .audio_sample_en(asen), .audio_l(al), .audio_r(ar),
         .cw_we(cw_we), .cw_re(cw_re), .cw_addr(cw_addr), .cw_wdata(cw_wdata), .cw_rdata(cw_rdata), .cw_ack(cw_ack),

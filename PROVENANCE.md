@@ -130,9 +130,9 @@ Not read by the build: src/vera/top.v, main_ram.v, video/* (see `cores/x16/core_
 
 ## 2. Copied from TRX64U-MultiCore
 
-Copied from TRX64U-MultiCore (https://github.com/Jondalar/TRX64U-MultiCore, commit aa45528c2 [TODO(user): this is the commit recorded in cores/x16/mono/host/FROM, a commit of the fork; confirm it exists in Jondalar/TRX64U-MultiCore, else use 07729bd583780d64f209d94b502e1a6ef45e1f17 (tip of the checked clone, 2026-12-01)]) by Alex Damhuis, GPL-3.0-or-later.
+Copied from TRX64U-MultiCore (https://github.com/Jondalar/TRX64U-MultiCore, tag v0.2.1, commit 227926a) by Alex Damhuis, GPL-3.0-or-later.
 
-Applies to `cores/x16/mono/host/` (the host shell of the 0.2.0 line, taken via `cores/snes/mono/host`; `cores/x16/mono/host/FROM` is the record). Files edited after the copy,
+Applies to `cores/x16/mono/host/` (the host shell of the 0.2.1 line, regenerated for core v0.2.1 from `cores/snes/mono/host` of tag v0.2.1 by `cores/x16/tools/gen_mono.py`, which includes Alex's T253 P7 keyboard I2C fix in top.v and app_i2c.v; `cores/x16/mono/host/FROM` is the record). Files edited after the copy,
 per `FROM`: top.v (mmcm_ddr CLKOUT3_DIVIDE 40 to BUFG clk_m = 25 MHz, port clk_m on the layer-2 instance) and pins.xdc (clk_m in the asynchronous clock groups). The menu overlay
 (overlay.v, mem/) is in the copy but replaced at build time by `cores/x16/mono/stubs/overlay_stub.v`. Headers are unchanged. sha256 of Alex's pristine files: TODO(user): not
 recorded (the clone of his repository available here does not hold the host directory).

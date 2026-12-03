@@ -19,7 +19,7 @@ The Commander X16 system ROM as `rom.bin` in `cores/x16/roms/` on the stick: 262
 For an SD card, supply a FAT32 image (mounted through the app menu).
 
 ## Build
-Built inside a TRX64U-MultiCore 0.2.0 tree: this repository is an overlay of it (`cores/x16/...`, `coreapp/cores/x16*`).
+Built inside a TRX64U-MultiCore 0.2.1 tree (0.2.0 for core v0.2.0): this repository is an overlay of it (`cores/x16/...`, `coreapp/cores/x16*`).
 Copy it over a checkout of the fork, register the core (`cores/x16/tools/register_x16.py`) and run
 `build_core.sh x16` (Vivado 2024.1; about 27 min), or `cores/x16/mono/build.sh` for the flat bitstream and
 `--pack-cor` for the `.cor`. Benches: `cores/x16/sim/run_all.sh` (iverilog). See `docs/DEVELOPMENT.md`.
@@ -27,6 +27,15 @@ TODO(user): verify the build from a clean checkout.
 
 ## Versioning
 Core tag `vX.Y.Z` is built and tested against TRX64U-MultiCore host `X.Y.Z`.
+
+| Core | Host |
+|---|---|
+| v0.2.0 | 0.2.0 |
+| v0.2.1 | 0.2.1 (update the host first: install the host `.txu` and copy its `.u2a` apps to `/cores/apps/`) |
+
+A core built for host 0.2.1 runs only on host 0.2.1.
+
+New in v0.2.1: the IEC serial bus is wired to the C64U's IEC port (a real 1541 was tested; the drive must be device 9 or higher), and a USB mouse (3 buttons) works. RUN/STOP is Pause/Break.
 
 ## Licence
 GPL-3.0, see [LICENSE](LICENSE); bundled parts keep their own notices (`cores/x16/rtl/NOTICE`).
