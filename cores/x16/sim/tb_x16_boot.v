@@ -29,7 +29,7 @@ module tb_x16_boot;
     reg [15:0] hold_n = 0; integer hold_clks = 0; always @(posedge clk) if (m.sd_hold) hold_clks <= hold_clks + 1;
     wire [15:0] dbg_addr; wire [31:0] dbg_dev, dbg_hit, dbg_miss;
     x16_machine m (.clk(clk), .reset(reset), .rst_mem(1'b0), .run(run), .cpu_sel(cpu_sel), .speed(speed), .hold(1'b0), .keys(64'd0),
-        .pad1(16'd0), .pad2(16'd0), .dma_req_tgl(1'b0), .dma_addr(16'd0), .dma_we(1'b0), .dma_wdata(8'd0), .dma_rom(1'b0), .wbadd(11'd0),
+        .pad1(16'd0), .pad2(16'd0), .ms_stb(1'b0), .ms_dx(8'd0), .ms_dy(8'd0), .ms_btn(3'd0), .dma_req_tgl(1'b0), .dma_addr(16'd0), .dma_we(1'b0), .dma_wdata(8'd0), .dma_rom(1'b0), .wbadd(11'd0),
         .dma_done_tgl(), .dma_rdata(), .s_req_tgl(s_req_tgl), .s_req_line(s_req_line), .s_done_tgl(s_done_tgl), .fill(fill),
         .sw_req_tgl(sw_req_tgl), .sw_req_addr(sw_req_addr), .sw_req_data(sw_req_data), .sw_done_tgl(sw_done_tgl),
         .sd_present(m_mnt), .sd_sectors(m_sz), .sd_pend(sd_pend), .sd_wr(sd_wr), .sd_seq(sd_seq), .sd_lba(sd_lba), .sd_ack_tgl(ack_tgl), .sd_ack_tag(ack_tag),

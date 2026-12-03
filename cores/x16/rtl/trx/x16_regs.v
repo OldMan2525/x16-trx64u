@@ -9,6 +9,7 @@
 //   180 SD_MOUNT RW b0 card present;  184-187 SD_SIZE RW  sectors, little endian                      (the app owns both)
 //   1A0 MBOX_STATUS R  b0 pending, b1 write, b2 unit (0), b7:4 request tag;  1A4-1A7 MBOX_LBA R  little endian (valid while pending)
 //   1A8 MBOX_DONE W   answers the pending request when b7:4 = its tag (the tag is compared in clk_m, against the live one)
+//   0E0 MOUSE_DX W (signed, staged; right +), 0E1 MOUSE_DY W (signed, USB convention: down +; the write commits the pair: toggle into clk_m), 0E2 MOUSE_BTN RW (b0 left, b1 right, b2 middle); 0E0-0E2 read back
 //   0F4-0F5 PAD1, 0F6-0F7 PAD2  RW  16 bit pad word; the low byte waits in a staging register, the write of the high byte commits.
 `timescale 1ns / 1ps
 module x16_regs (
@@ -23,6 +24,9 @@ module x16_regs (
     output wire        m_reset, m_cpu_sel, m_speed, m_hold, m_run,
     output wire [10:0] m_wbadd,
     output wire [15:0] m_pad1, m_pad2,
+    output wire        m_ms_stb,               // clk_m: one pulse per committed pair
+    output wire [7:0]  m_ms_dx, m_ms_dy,       // valid with (and after) the pulse
+    output wire [2:0]  m_ms_btn,
     output wire        m_sd_present,
     output wire [31:0] m_sd_sectors,
     input  wire        sd_pend, sd_wr,         // clk_m
@@ -41,8 +45,12 @@ module x16_regs (
     reg [10:0] wb = 11'd0;
     reg mnt = 1'b0; reg [31:0] szr = 32'd0;
     reg [15:0] p1 = 16'd0, p2 = 16'd0; reg [7:0] s1 = 8'd0, s2 = 8'd0;
+    reg [7:0] msx_s = 8'd0, msx = 8'd0, msy = 8'd0; reg [2:0] mbt = 3'd0; reg mtgl = 1'b0;
     always @(posedge clk) if (we && sel) begin
         case (off)
+            12'h0E0: msx_s <= wdata;
+            12'h0E1: begin msx <= msx_s; msy <= wdata; mtgl <= ~mtgl; end
+            12'h0E2: mbt <= wdata[2:0];
             12'h0A0: ctrl <= wdata;
             12'h0A4: wb[7:0] <= wdata;
             12'h0A5: wb[10:8] <= wdata[2:0];
@@ -73,6 +81,15 @@ module x16_regs (
     end
     assign m_sd_present = x_v[75]; assign m_sd_sectors = x_v[74:43];
     assign m_wbadd = x_v[42:32]; assign m_pad1 = x_v[31:16]; assign m_pad2 = x_v[15:0];
+    // mouse: the pair is stable long before the toggle reaches clk_m (3 flops); the buttons use two agreeing samples
+    (* ASYNC_REG = "TRUE" *) reg [2:0] mt_s = 3'b000; reg [7:0] mdx = 8'd0, mdy = 8'd0; reg mstb = 1'b0;
+    (* ASYNC_REG = "TRUE" *) reg [2:0] mb_a = 3'd0, mb_b = 3'd0; reg [2:0] mb_c = 3'd0, mb_v = 3'd0;
+    always @(posedge clk_m) begin
+        mt_s <= {mt_s[1:0], mtgl}; mstb <= mt_s[2] ^ mt_s[1];
+        if (mt_s[2] ^ mt_s[1]) begin mdx <= msx; mdy <= msy; end
+        mb_a <= mbt; mb_b <= mb_a; mb_c <= mb_b; if (mb_b == mb_c) mb_v <= mb_b;
+    end
+    assign m_ms_stb = mstb; assign m_ms_dx = mdx; assign m_ms_dy = mdy; assign m_ms_btn = mb_v;
     // ---- clk_m -> cpu_clk: status
     reg [111:0] y_a = 0, y_b = 0, y_c = 0, y_v = 0;
     always @(posedge clk) begin
@@ -110,6 +127,7 @@ module x16_regs (
                 12'h0B9: q <= v_hit[15:8]; 12'h0BA: q <= v_hit[23:16]; 12'h0BB: q <= v_hit[31:24];
                 12'h0BC: begin snap[31:0] <= y_v[31:0]; q <= y_v[7:0]; end
                 12'h0BD: q <= v_miss[15:8]; 12'h0BE: q <= v_miss[23:16]; 12'h0BF: q <= v_miss[31:24];
+                12'h0E0: q <= msx_s; 12'h0E1: q <= msy; 12'h0E2: q <= {5'd0, mbt};
                 12'h0F4: q <= p1[7:0]; 12'h0F5: q <= p1[15:8]; 12'h0F6: q <= p2[7:0]; 12'h0F7: q <= p2[15:8];
                 default: ;
             endcase
