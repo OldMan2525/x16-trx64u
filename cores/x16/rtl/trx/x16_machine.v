@@ -18,6 +18,7 @@ module x16_machine (
     // while the DDRB bit is 1), *_i is the line as the wired AND of everyone (our own pull included; the host's iec_bus), asynchronous to nothing: clk_m side.
     output wire         iec_atn_o, iec_clk_o, iec_data_o,
     input  wire         iec_clk_i, iec_data_i,
+    input  wire         ms_stb, input wire [7:0] ms_dx, ms_dy, input wire [2:0] ms_btn,   // USB mouse (x16_regs, clk_m): pair strobe, deltas (y down +), buttons
     // host window (clk_m domain, toggle handshake as x16_win)
     input  wire         dma_req_tgl,
     input  wire [15:0]  dma_addr,
@@ -140,7 +141,7 @@ module x16_machine (
     // ---- SMC, keys, pads
     wire [7:0] kb_data; wire kb_valid, kb_pop;
     x16_smc smc (.clk(clk), .rst(rst), .sda_in(sda_line), .scl_in(scl_line), .sda_oe(sda_oe), .kb_data(kb_data), .kb_valid(kb_valid),
-        .kb_pop(kb_pop), .reset_req(smc_reset_req), .nmi_req(smc_nmi_req));
+        .kb_pop(kb_pop), .ms_stb(ms_stb), .ms_dx(ms_dx), .ms_dy(ms_dy), .ms_btn(ms_btn), .reset_req(smc_reset_req), .nmi_req(smc_nmi_req));
     x16_keys keyc (.clk(clk), .rst(rst), .keys(keys), .kb_data(kb_data), .kb_valid(kb_valid), .kb_pop(kb_pop));
     x16_pad pad (.clk(clk), .rst(rst), .pad1(pad1), .pad2(pad2), .latch_in(pad_latch), .clk_in(pad_clk), .pa_data(pad_pa));
 
