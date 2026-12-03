@@ -76,6 +76,7 @@ module x16_top #(
     wire        m_reset, m_cpu_sel, m_speed, m_hold, m_run;
     wire [10:0] m_wbadd;
     wire [15:0] m_pad1, m_pad2;
+    wire m_ms_stb; wire [7:0] m_ms_dx, m_ms_dy; wire [2:0] m_ms_btn;
     wire        m_sd_present, sd_pend, sd_wr, sd_ack_tgl; wire [31:0] m_sd_sectors, sd_lba; wire [3:0] sd_seq, sd_ack_tag;
     wire [15:0] st_addr;
     wire [31:0] st_dev, st_hit, st_miss;
@@ -85,7 +86,7 @@ module x16_top #(
     x16_regs regs (
         .clk(cpu_clk), .we(cw_we), .re(cw_re), .addr(cw_addr), .wdata(cw_wdata), .rdata(rg_rdata), .ack(rg_ack), .clk_m(clk_m),
         .m_reset(m_reset), .m_cpu_sel(m_cpu_sel), .m_speed(m_speed), .m_hold(m_hold), .m_run(m_run), .m_wbadd(m_wbadd),
-        .m_pad1(m_pad1), .m_pad2(m_pad2),
+        .m_pad1(m_pad1), .m_pad2(m_pad2), .m_ms_stb(m_ms_stb), .m_ms_dx(m_ms_dx), .m_ms_dy(m_ms_dy), .m_ms_btn(m_ms_btn),
         .m_sd_present(m_sd_present), .m_sd_sectors(m_sd_sectors), .sd_pend(sd_pend), .sd_wr(sd_wr), .sd_seq(sd_seq), .sd_lba(sd_lba),
         .sd_ack_tgl(sd_ack_tgl), .sd_ack_tag(sd_ack_tag), .st_addr(st_addr), .st_dev_cyc(st_dev), .st_hit(st_hit), .st_miss(st_miss), .st_paused(mhold));
     // frame-buffer / caps / build / calibration registers and the pixel-layer forward; they answer in the same clock as x16_regs (q registered)
@@ -170,7 +171,7 @@ module x16_top #(
     wire [7:0]  m_dma_rdata;
     x16_machine mach (
         .clk(clk_m), .reset(mreset), .rst_mem(rs_s[1]), .run(m_run), .cpu_sel(m_cpu_sel), .speed(m_speed), .hold(mhold),
-        .keys(k_m), .pad1(m_pad1), .pad2(m_pad2),
+        .keys(k_m), .pad1(m_pad1), .pad2(m_pad2), .ms_stb(m_ms_stb), .ms_dx(m_ms_dx), .ms_dy(m_ms_dy), .ms_btn(m_ms_btn),
         .iec_atn_o(iec_atn_o), .iec_clk_o(iec_clk_o), .iec_data_o(iec_data_o), .iec_clk_i(iec_clk_i), .iec_data_i(iec_data_i),
         .dma_req_tgl(dma_req_tgl), .dma_addr(dma_addr), .dma_we(dma_we), .dma_wdata(dma_wdata), .dma_rom(dma_rom), .wbadd(m_wbadd),
         .dma_done_tgl(m_done), .dma_rdata(m_dma_rdata),
