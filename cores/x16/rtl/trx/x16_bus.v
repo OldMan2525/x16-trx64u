@@ -1,11 +1,22 @@
 // x16_bus: CPU bus <-> memory request port + I/O strobes, on clk_m. See PLAN.md section 0 memory map.
-// ce (to x16_cpu) is cpu_ce_nco, delayed until the cycle's data is ready. addr/we/dout of the CPU are stable between ce pulses,
-// so a memory cycle starts at the NCO tick: mem_req (level) -> mem_ack (1 clk, mem_rdata valid with it) -> ce one clock later with
-// din = latched data. IO reads: io_rd strobe in the tick clock, ce next clock (device rdata must be valid and stable then).
-// IO writes: io_wr strobe in the ce clock. Slipped NCO ticks (arriving while a cycle is pending) are counted in dev_cyc.
+// Every CPU cycle ends in ONE of four ways (ce to x16_cpu = ce_f | ce_r | ce_m | reset; the CPU core takes din in the ce clock):
+//   ce_f  FAST, same clock as the NCO tick (1 clk_m): bank registers $0000/$0001, ZERO PAGE + STACK RAM $0002-$01FF (distributed RAM in this
+//         module, 512 x 8, async read, exclusively here: the DDR2 copy of $0000-$01FF is unused), ROM writes (ignored), non-bus 816 cycles,
+//         READ HITS in L0 (NL line buffers of 16 bytes, registers, tag = physical line address mem_addr[23:4], filled whole from x16_cache),
+//         WRITES to cacheable memory when the write buffer is free (posted: byte captured here and sent to x16_cache in the background; an L0
+//         line that holds the address is updated at once).
+//   ce_m  READ MISS in L0: mem_req -> x16_cache, ce in the clock of mem_ack with din = mem_rdata (cache hit 3 clk_m), the line goes into L0.
+//   ce_r  I/O: io_rd strobe in the tick clock, ce next clock (device rdata valid then); io_wr in the ce clock. Exactly one strobe per access
+//         whatever the NCO rate (the tick is consumed by the strobe clock; the ce clock accepts no start).
+// Slipped NCO ticks (arriving while one is pending and cannot be used) are counted in dev_cyc. A tick not used waits in `pend` (one deep).
+// L0 coherence: CPU writes update it; x16_cache `inval` (window write, i.e. the app) clears it; the SD mover never touches CPU-visible memory.
 // Bank regs: $0000 RAM bank (8 bit, masked to the size chosen by ram_size (latched in reset: 0 = 64 banks/512K, 1 = 128/1M, 2,3 = 256/2M; banks above it wrap like a real X16)), $0001 ROM bank (5 bit); registers only, not RAM.
 `timescale 1ns/1ps
-module x16_bus (
+module x16_bus #(
+  parameter integer NL = 4,         // L0 line buffers (1..4)
+  parameter integer L0_EN = 1,      // 0: L0 off (every cacheable read goes to x16_cache; measurement only)
+  parameter integer ZP_EN = 1       // 0: $0002-$01FF are ordinary cached DDR2 RAM (measurement only)
+) (
   input  wire        clk,
   input  wire        reset,
   input  wire [1:0]  ram_size,     // CTRL b6:5, clk_m domain (quasi-static); sampled while reset is high
@@ -25,32 +36,83 @@ module x16_bus (
   output wire        io_rd,
   output wire        via1_cs, via2_cs, vera_cs, ym_cs,
   input  wire [7:0]  via1_rdata, via2_rdata, vera_rdata, ym_rdata,
-  // memory request side
+  // memory request side (x16_cache `mem_*`)
   output reg         mem_req,
   output wire        mem_we,
   output wire [23:0] mem_addr,
   output wire [7:0]  mem_wdata,
   input  wire [7:0]  mem_rdata,
+  input  wire [127:0] mem_line,    // the 16 byte line of the read being acknowledged (valid with mem_ack)
   input  wire        mem_ack,
+  input  wire        inval,        // pulse: someone else wrote memory (window): drop all L0 lines
   output reg  [31:0] dev_cyc
 );
 reg [7:0] ramb = 8'd0;
 reg [4:0] romb = 5'd0;
 reg [4:0] romb_sh = 5'd0;   // last value written to $0001 (what zp $01 reads back); romb itself is cleared by a vector pull (VPB)
-reg pend = 1'b0, go = 1'b0, ce_r = 1'b0;
-reg [7:0] rd_q = 8'h9F;
+reg pend = 1'b0, ce_r = 1'b0, mem_isw = 1'b0;
+reg [23:0] wb_addr = 24'd0; reg [7:0] wb_data = 8'd0;
 
 wire a_reg = (addr[15:1] == 15'd0);
 wire a_io  = (addr[15:8] == 8'h9F);
+wire a_zp  = (ZP_EN != 0) & (addr[15:9] == 7'd0) & !a_reg;                 // $0002-$01FF
 wire a_mem = !a_reg & !a_io;
-wire is_mem = cyc & a_mem & !(we & addr[15] & addr[14]);   // ROM writes: ignored, no memory cycle
+wire is_romw = cyc & a_mem & we & addr[15] & addr[14];      // ROM writes: ignored, no memory cycle
+wire is_zp  = cyc & a_zp;
+wire is_cmem = cyc & a_mem & !a_zp & !is_romw;              // cacheable memory (through L0 / x16_cache)
 wire is_io  = cyc & a_io;
 wire tick = cpu_ce_nco | pend;
-wire idle = !mem_req & !go & !ce_r;
-wire ce_n = !ce_r & (go | (tick & !mem_req & !is_mem));   // ce is registered (no comb loop through the CPU)
-assign ce = ce_r | reset;                                    // the CPU needs enables during reset to take it
-wire mem_start = tick & idle & is_mem & mem_ready;
-assign io_rd = ce_n & !go & is_io & !we;                   // strobe in the clock before ce: device answers within 1 clock
+
+reg [1:0] rsz = 2'd0;
+wire [7:0] RMASK = rsz == 2'd0 ? 8'h3F : rsz == 2'd1 ? 8'h7F : 8'hFF;
+wire [7:0] rb = ramb & RMASK;
+wire [23:0] bram_addr = 24'h100000 + {3'd0, rb, 13'd0} + {11'd0, addr[12:0]};
+wire [23:0] ma = (addr[15:14] == 2'b11) ? {5'd0, vpb_n ? romb : 5'd0, addr[13:0]} :     // ROM 0x000000 + romb*16K
+                 (addr[15:13] == 3'b101) ? bram_addr :                    // banked RAM 0x100000 + ramb*8K
+                 {8'h08, addr};                                           // low RAM 0x080000
+assign mem_we = mem_isw | we;                       // a read request is only made with we = 0
+assign mem_wdata = mem_isw ? wb_data : dout;
+assign mem_addr = mem_isw ? wb_addr : ma;
+
+// ---- zero page + stack RAM (distributed RAM, async read)
+(* ram_style = "distributed" *) reg [7:0] zpm [0:511];
+integer zi;
+initial for (zi = 0; zi < 512; zi = zi + 1) zpm[zi] = 8'd0;
+wire [7:0] zp_q = zpm[addr[8:0]];
+
+// ---- L0 line buffers
+reg [NL-1:0]     l0v = {NL{1'b0}};
+reg [NL*20-1:0]  l0t = {(NL*20){1'b0}};
+reg [NL*128-1:0] l0d = {(NL*128){1'b0}};
+reg [1:0]        l0rr = 2'd0;
+wire [19:0] key = ma[23:4];
+wire [NL-1:0] l0h;
+wire [NL*8-1:0] l0b;
+genvar gi;
+generate for (gi = 0; gi < NL; gi = gi + 1) begin : g_l0
+  assign l0h[gi] = l0v[gi] & (l0t[gi*20 +: 20] == key);
+  assign l0b[gi*8 +: 8] = l0d[gi*128 + 8 * addr[3:0] +: 8] & {8{l0h[gi]}};
+end endgenerate
+reg [7:0] l0_byte;
+integer bi;
+always @(*) begin l0_byte = 8'd0; for (bi = 0; bi < NL; bi = bi + 1) l0_byte = l0_byte | l0b[bi*8 +: 8]; end
+wire l0_hit = (L0_EN != 0) & (|l0h);
+
+// ---- cycle control
+wire rd_flight = mem_req & !mem_isw;
+wire nop_fast  = !cyc | is_romw | a_reg;
+wire rd_fast   = is_cmem & !we & l0_hit & mem_ready;
+wire wr_fast   = is_cmem & we & !mem_req & mem_ready;
+wire fast_ok   = nop_fast | is_zp | rd_fast | wr_fast;
+wire ce_f      = tick & !ce_r & !rd_flight & fast_ok;
+wire ce_m      = rd_flight & mem_ack;
+wire io_start  = tick & !ce_r & is_io;
+wire mem_start = tick & !ce_r & !mem_req & is_cmem & !we & !l0_hit & mem_ready;
+wire wr_start  = ce_f & is_cmem & we;
+wire taken     = ce_f | io_start | mem_start;
+wire ce_any    = ce_f | ce_r | ce_m;
+assign ce = ce_any | reset;                          // the CPU needs enables during reset to take it
+assign io_rd = io_start & !we;
 assign io_wr = ce_r & we & is_io;
 assign io_addr = addr[4:0];
 assign io_wdata = dout;
@@ -59,32 +121,32 @@ assign via2_cs = is_io & (addr[7:4] == 4'h1);
 assign vera_cs = is_io & (addr[7:5] == 3'b001);
 assign ym_cs   = is_io & (addr[7:1] == 7'b0100000);
 
-reg [1:0] rsz = 2'd0;
-wire [7:0] RMASK = rsz == 2'd0 ? 8'h3F : rsz == 2'd1 ? 8'h7F : 8'hFF;
-wire [7:0] rb = ramb & RMASK;
-assign mem_we = we;
-assign mem_wdata = dout;
-wire [23:0] bram_addr = 24'h100000 + {3'd0, rb, 13'd0} + {11'd0, addr[12:0]};
-assign mem_addr = (addr[15:14] == 2'b11) ? {5'd0, vpb_n ? romb : 5'd0, addr[13:0]} :     // ROM 0x000000 + romb*16K
-                  (addr[15:13] == 3'b101) ? bram_addr :                    // banked RAM 0x100000 + ramb*8K
-                  {8'h08, addr};                                           // low RAM 0x080000
-
 assign din = a_reg ? (addr[0] ? {3'b000, romb_sh} : ramb) :
              a_io  ? (via1_cs ? via1_rdata : via2_cs ? via2_rdata : vera_cs ? vera_rdata : ym_cs ? ym_rdata : 8'h9F) :
-             rd_q;
+             a_zp  ? zp_q :
+             l0_hit ? l0_byte : mem_rdata;
 
+integer wi;
 always @(posedge clk) begin
+  if (ce_f & we & is_zp) zpm[addr[8:0]] <= dout;
   if (reset) begin
-    rsz <= ram_size; ramb <= 8'd0; romb <= 5'd0; romb_sh <= 5'd0; pend <= 1'b0; go <= 1'b0; ce_r <= 1'b0; mem_req <= 1'b0; dev_cyc <= 32'd0;
+    rsz <= ram_size; ramb <= 8'd0; romb <= 5'd0; romb_sh <= 5'd0; pend <= 1'b0; ce_r <= 1'b0; mem_req <= 1'b0; mem_isw <= 1'b0; dev_cyc <= 32'd0;
+    l0v <= {NL{1'b0}}; l0rr <= 2'd0;
   end else begin
-    if (cpu_ce_nco & (pend | ce_r)) dev_cyc <= dev_cyc + 1'b1;
-    ce_r <= ce_n;
-    pend <= tick & !ce_n & !ce_r;
-    if (ce_n) go <= 1'b0;
-    if (mem_start) mem_req <= 1'b1;
-    if (mem_req & mem_ack) begin mem_req <= 1'b0; go <= 1'b1; rd_q <= mem_rdata; end
-    if (ce_r & cyc & !vpb_n) romb <= 5'd0;   // X16 glue: a vector pull leaves the hardware ROM bank at 0 (old value stays readable at $01)
-    if (ce_r & we & cyc & a_reg) begin
+    if (cpu_ce_nco & pend & !taken) dev_cyc <= dev_cyc + 1'b1;
+    ce_r <= io_start;
+    pend <= tick & !taken;
+    if (mem_start) begin mem_req <= 1'b1; mem_isw <= 1'b0; end
+    if (wr_start)  begin mem_req <= 1'b1; mem_isw <= 1'b1; wb_addr <= ma; wb_data <= dout; end
+    if (mem_req & mem_ack) mem_req <= 1'b0;
+    if (inval) l0v <= {NL{1'b0}};
+    // L0: write through a hit line; fill with the line of a finished read
+    if (wr_start) for (wi = 0; wi < NL; wi = wi + 1) if (l0h[wi]) l0d[wi*128 + 8 * addr[3:0] +: 8] <= dout;
+    if (ce_m) begin
+      l0v[l0rr] <= 1'b1; l0t[l0rr*20 +: 20] <= key; l0d[l0rr*128 +: 128] <= mem_line; l0rr <= (l0rr == NL - 1) ? 2'd0 : l0rr + 2'd1;
+    end
+    if (ce_any & cyc & !vpb_n) romb <= 5'd0;   // X16 glue: a vector pull leaves the hardware ROM bank at 0 (old value stays readable at $01)
+    if (ce_any & we & cyc & a_reg) begin
       if (addr[0]) begin romb <= dout[4:0]; romb_sh <= dout[4:0]; end else ramb <= dout;
     end
   end

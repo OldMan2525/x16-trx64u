@@ -3,6 +3,7 @@
 // x16_clk + x16_cpu + x16_bus + x16_cache + x16_ddrx + DDR2 model. +cpu_sel=N. Prints one table line per speed code (0 = 8, 1 = 10, 2 = 20 MHz).
 `timescale 1ns/1ps
 module tb_x16_perf;
+parameter NLP = 4, L0P = 1, ZPP = 1;
 reg clk = 0, ui = 0; always #20 clk = ~clk; always #6.667 ui = ~ui;
 reg reset = 1, cpu_sel = 0; reg [1:0] speed = 0;
 integer k;
@@ -14,18 +15,18 @@ x16_cpu cpu (.clk(clk), .ce(ce), .reset(reset), .cpu_sel(cpu_sel), .irq_n(1'b1),
   .cyc(cyc), .sync(sync), .e_flag(e_flag), .vpb_n(vpb_n));
 wire [4:0] io_addr; wire [7:0] io_wdata; wire io_wr, io_rd, via1_cs, via2_cs, vera_cs, ym_cs;
 reg [7:0] d0 = 0; integer nd0r = 0, nd0w = 0;
-wire mem_req, mem_we, mem_ack; wire [23:0] mem_addr; wire [7:0] mem_wdata, mem_rdata; wire [31:0] dev_cyc;
-x16_bus bus (.clk(clk), .reset(reset), .ram_size(2'd0), .cpu_ce_nco(cpu_ce_nco), .mem_ready(1'b1), .ce(ce), .addr(addr), .dout(dout), .din(din),
+wire [127:0] mem_line; wire inval; wire mem_req, mem_we, mem_ack; wire [23:0] mem_addr; wire [7:0] mem_wdata, mem_rdata; wire [31:0] dev_cyc;
+x16_bus #(.NL(NLP), .L0_EN(L0P), .ZP_EN(ZPP)) bus (.clk(clk), .reset(reset), .ram_size(2'd0), .cpu_ce_nco(cpu_ce_nco), .mem_ready(1'b1), .ce(ce), .addr(addr), .dout(dout), .din(din),
   .we(we), .cyc(cyc), .vpb_n(vpb_n), .io_addr(io_addr), .io_wdata(io_wdata), .io_wr(io_wr), .io_rd(io_rd),
   .via1_cs(via1_cs), .via2_cs(via2_cs), .vera_cs(vera_cs), .ym_cs(ym_cs),
   .via1_rdata(8'h00), .via2_rdata(8'h00), .vera_rdata(d0), .ym_rdata(8'h00),
-  .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_ack(mem_ack), .dev_cyc(dev_cyc));
+  .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_line(mem_line), .mem_ack(mem_ack), .inval(inval), .dev_cyc(dev_cyc));
 always @(posedge clk) begin
   if (io_rd & vera_cs & io_addr == 5'h03) begin d0 <= d0 + 1; nd0r = nd0r + 1; end
   if (io_wr & vera_cs & io_addr == 5'h03) nd0w = nd0w + 1;
 end
 wire s_req_tgl, s_done_tgl, sw_req_tgl, sw_done_tgl; wire [19:0] s_req_line; wire [127:0] fill; wire [23:0] sw_req_addr; wire [7:0] sw_req_data; wire [31:0] n_hit, n_miss;
-x16_cache cache (.clk(clk), .rst(reset), .flush(1'b0), .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_ack(mem_ack),
+x16_cache cache (.clk(clk), .rst(reset), .flush(1'b0), .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_line(mem_line), .inval(inval), .mem_ack(mem_ack),
   .w_req(1'b0), .w_we(1'b0), .w_addr(24'd0), .w_wdata(8'd0), .w_rdata(), .w_ack(),
   .s_req_tgl(s_req_tgl), .s_req_line(s_req_line), .s_done_tgl(s_done_tgl), .fill(fill),
   .sw_req_tgl(sw_req_tgl), .sw_req_addr(sw_req_addr), .sw_req_data(sw_req_data), .sw_done_tgl(sw_done_tgl), .n_hit(n_hit), .n_miss(n_miss));
