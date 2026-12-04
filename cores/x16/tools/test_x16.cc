@@ -81,7 +81,28 @@ int main()
     CHECK(!memcmp(x16_desc.id, "X16_", 4));
     CHECK_STR(x16_desc.cor_name, "Commander X16");
     CHECK_STR(x16_desc.folder, "x16");
-    CHECK_EQ(x16_desc.nroms, 1);
+    CHECK_EQ(x16_desc.nroms, 2);                              // rom.bin and the optional 1541 ROM
+    CHECK(!x16_desc.roms[1].required);
+    CHECK_STR(x16_desc.roms[1].names[0], "1541.rom");
+    // the virtual 1541: capabilities, the Drive Bus ID default 9 (device 8 is the SD card's), the drive's media slot and mount slot
+    CHECK_EQ(x16_desc.ncaps, 5);
+    CHECK_STR(x16_desc.caps[3], "iec");
+    CHECK_STR(x16_desc.caps[4], "drive_a");
+    {
+        int bus = -1;
+        for (int i = 0; i < x16_desc.nsettings; i++) {
+            if (!strcmp(x16_desc.settings[i].key, "Drive Bus ID")) {
+                bus = i;
+            }
+        }
+        CHECK(bus >= 0);
+        if (bus >= 0) {
+            CHECK_EQ(x16_desc.settings[bus].def, 1);
+            CHECK_STR(x16_desc.settings[bus].values[x16_desc.settings[bus].def], "9");
+        }
+    }
+    CHECK(x16_desc.mount_slots != 0);
+    CHECK_EQ(x16_desc.nmedia, 2);
     CHECK(x16_desc.roms[0].required);
     CHECK_STR(x16_desc.roms[0].names[0], "rom.bin");
     CHECK_EQ(x16_desc.roms[0].sizes[0], 262144u);
