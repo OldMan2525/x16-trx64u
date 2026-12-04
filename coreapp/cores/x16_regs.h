@@ -9,10 +9,11 @@
 #define X16_MBOX_STATUS 0x1A0           // b0 pending, b1 write, b2 unit, b7:4 request tag (DONE carries it back in b7:4)
 #define X16_MBOX_LBA    0x1A4
 #define X16_MBOX_DONE   0x1A8
-#define X16_CTRL        0x0A0           // b0 reset hold (1 after reset), b1 cpu_sel (0 = 65C02, 1 = 65C816), b2 speed (0 = 8 MHz, 1 = 10 MHz), b3 pause, b4 run (ROM loaded), b6:5 high RAM size (0 = 512K, 1 = 1MB, 2/3 = 2MB)
+#define X16_CTRL        0x0A0           // b0 reset hold (1 after reset), b1 cpu_sel (0 = 65C02, 1 = 65C816), b2 speed (0 = 8 MHz, 1 = 10 MHz; b7 = 1: 20 MHz clock enables, experimental, IEC traffic runs at 8), b3 pause, b4 run (ROM loaded), b6:5 high RAM size (0 = 512K, 1 = 1MB, 2/3 = 2MB)
 #define X16_CTRL_HOLD   0x01
 #define X16_CTRL_CPU    0x02
 #define X16_CTRL_SPEED  0x04
+#define X16_CTRL_FAST   0x80            // speed code {b7,b2} = 2: 20 MHz CPU clock enables (effective ~16 MHz on a BASIC-like mix)
 #define X16_CTRL_PAUSE  0x08
 #define X16_CTRL_RUN    0x10
 #define X16_CTRL_RAM_SHIFT 5

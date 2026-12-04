@@ -141,7 +141,7 @@ edit(R, '    "x16": "rom.bin', '    "zxnext": "next.img (a whole SD card image)"
 edit(R, '    "x16": [', '    "snes": [\n',
      '    "x16": [\n'
      '        "Needs the X16 system ROM in `cores/x16/roms/` as `rom.bin` (262,144 bytes; 524,288 also accepted). It is not shipped. The application writes it into the core in 8 KiB steps and reads every step back; a mismatch stops the start with a message.",\n'
-     '        "Settings: **CPU** (65C02 or 65C816, applied at a reset) and **Speed** (8 or 10 MHz). USB pads are the two SNES pads of the joystick port; the keyboard is the C64 keyboard (SMC model).",\n'
+     '        "Settings: **CPU** (65C02 or 65C816, applied at a reset) and **Speed** (8 MHz, 10 MHz, or Fast: 20 MHz clock enables, about 16 MHz effective; IEC traffic always runs at 8 MHz). USB pads are the two SNES pads of the joystick port; the keyboard is the C64 keyboard (SMC model).",\n'
      '    ],\n', after=False)
 edit(R, '    "x16": "No media', '    "snes": "`.sfc` `.smc`', '    "x16": "No media in this version (the SD card of the X16 comes later); pads and keyboard only.",\n', after=False)
 edit(R, '    "x16": "**Commander X16', '    "snes": "**Super Nintendo (large core)',
