@@ -142,6 +142,13 @@ int main()
         CHECK_EQ(r.ctrl(), X16_CTRL_RUN | X16_CTRL_SPEED | X16_CTRL_CPU);
         CHECK_EQ(r.call("x16.set_speed", 0), OPE_OK);
         CHECK_EQ(r.ctrl(), X16_CTRL_RUN | X16_CTRL_CPU);
+        // High RAM (CTRL b6:5): 0 = 512K, 1 = 1MB, 2 = 2MB; keeps the other bits
+        CHECK_EQ(r.call("x16.set_hiram", 1), OPE_OK);
+        CHECK_EQ(r.ctrl(), X16_CTRL_RUN | X16_CTRL_CPU | (1 << X16_CTRL_RAM_SHIFT));
+        CHECK_EQ(r.call("x16.set_hiram", 2), OPE_OK);
+        CHECK_EQ(r.ctrl(), X16_CTRL_RUN | X16_CTRL_CPU | (2 << X16_CTRL_RAM_SHIFT));
+        CHECK_EQ(r.call("x16.set_hiram", 0), OPE_OK);
+        CHECK_EQ(r.ctrl(), X16_CTRL_RUN | X16_CTRL_CPU);
     }
     {   // the USB mouse: reports through the library, the service op paces them into DX / DY / BTN (x16_regs.v 0E0-0E2); DY commits the pair
         Rig r;

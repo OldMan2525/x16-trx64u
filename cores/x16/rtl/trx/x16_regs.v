@@ -1,7 +1,7 @@
 // x16_regs: the register block the app sees at its core window (cw_*, cpu_clk), shape of snes_regs.v. Outputs are crossed into
 // clk_m (m_*, 2-flop; multi-bit quasi-static values need two agreeing samples), status inputs (clk_m domain) are sampled the same way.
 //   000-003 ID      "X16_" (byte 0 = 'X')
-//   0A0 CTRL RW     b0 reset hold (1 after reset), b1 cpu_sel (0 = 65C02), b2 speed (0 = 8 MHz), b3 pause, b4 run (ROM loaded)
+//   0A0 CTRL RW     b0 reset hold (1 after reset), b1 cpu_sel (0 = 65C02), b2 speed (0 = 8 MHz), b3 pause, b4 run (ROM loaded), b6:5 high RAM size (0 = 512K, 1 = 1M, 2/3 = 2M; applied at reset)
 //   0A4-0A5 WBADD RW  11 bit ROM window slot address (low byte, then bits 10:8 in the high byte)
 //   0B0-0B1 ADDR R   CPU address bus (a sample);  0B4-0B7 DEV_CYC R;  0B8-0BB N_HIT R;  0BC-0BF N_MISS R   (32 bit, byte 0 first;
 //                    reading byte 0 of a group snapshots it so the four bytes belong together)
@@ -22,6 +22,7 @@ module x16_regs (
     output wire        ack,
     input  wire        clk_m,
     output wire        m_reset, m_cpu_sel, m_speed, m_hold, m_run,
+    output wire [1:0]  m_ram_size,
     output wire [10:0] m_wbadd,
     output wire [15:0] m_pad1, m_pad2,
     output wire        m_ms_stb,               // clk_m: one pulse per committed pair
@@ -68,12 +69,12 @@ module x16_regs (
         endcase
     end
     // ---- cpu_clk -> clk_m: 2-flop for bits, two agreeing samples for words
-    reg [4:0] c_a = 5'd1, c_b = 5'd1;
-    always @(posedge clk_m) begin c_a <= {ctrl[4], ctrl[3], ctrl[2], ctrl[1], ctrl[0]}; c_b <= c_a; end
+    reg [6:0] c_a = 7'd1, c_b = 7'd1;
+    always @(posedge clk_m) begin c_a <= {ctrl[6:5], ctrl[4], ctrl[3], ctrl[2], ctrl[1], ctrl[0]}; c_b <= c_a; end
     // CTRL b3 reads back the PAUSED state in effect in the machine domain (app pause or host halt: the app's freeze waits for it): clk_m -> clk, 2 flops
     reg [1:0] hold_bk = 2'b00;
     always @(posedge clk) hold_bk <= {hold_bk[0], st_paused};
-    assign {m_run, m_hold, m_speed, m_cpu_sel, m_reset} = c_b;
+    assign {m_ram_size, m_run, m_hold, m_speed, m_cpu_sel, m_reset} = c_b;
     reg [75:0] x_a = 0, x_b = 0, x_c = 0, x_v = 0;
     always @(posedge clk_m) begin
         x_a <= {mnt, szr, wb, p1, p2}; x_b <= x_a; x_c <= x_b;

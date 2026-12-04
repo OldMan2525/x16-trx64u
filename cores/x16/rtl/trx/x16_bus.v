@@ -3,13 +3,12 @@
 // so a memory cycle starts at the NCO tick: mem_req (level) -> mem_ack (1 clk, mem_rdata valid with it) -> ce one clock later with
 // din = latched data. IO reads: io_rd strobe in the tick clock, ce next clock (device rdata must be valid and stable then).
 // IO writes: io_wr strobe in the ce clock. Slipped NCO ticks (arriving while a cycle is pending) are counted in dev_cyc.
-// Bank regs: $0000 RAM bank (8 bit, masked by RAM_BANKS_LOG2 in the address), $0001 ROM bank (5 bit); registers only, not RAM.
+// Bank regs: $0000 RAM bank (8 bit, masked to the size chosen by ram_size (latched in reset: 0 = 64 banks/512K, 1 = 128/1M, 2,3 = 256/2M; banks above it wrap like a real X16)), $0001 ROM bank (5 bit); registers only, not RAM.
 `timescale 1ns/1ps
-module x16_bus #(
-  parameter integer RAM_BANKS_LOG2 = 6
-) (
+module x16_bus (
   input  wire        clk,
   input  wire        reset,
+  input  wire [1:0]  ram_size,     // CTRL b6:5, clk_m domain (quasi-static); sampled while reset is high
   input  wire        cpu_ce_nco,
   input  wire        mem_ready,    // 1 = memory/cache usable (hold 0 until init done after reset)
   output wire        ce,           // to x16_cpu
@@ -60,7 +59,8 @@ assign via2_cs = is_io & (addr[7:4] == 4'h1);
 assign vera_cs = is_io & (addr[7:5] == 3'b001);
 assign ym_cs   = is_io & (addr[7:1] == 7'b0100000);
 
-localparam [7:0] RMASK = (8'd1 << RAM_BANKS_LOG2) - 8'd1;
+reg [1:0] rsz = 2'd0;
+wire [7:0] RMASK = rsz == 2'd0 ? 8'h3F : rsz == 2'd1 ? 8'h7F : 8'hFF;
 wire [7:0] rb = ramb & RMASK;
 assign mem_we = we;
 assign mem_wdata = dout;
@@ -75,7 +75,7 @@ assign din = a_reg ? (addr[0] ? {3'b000, romb_sh} : ramb) :
 
 always @(posedge clk) begin
   if (reset) begin
-    ramb <= 8'd0; romb <= 5'd0; romb_sh <= 5'd0; pend <= 1'b0; go <= 1'b0; ce_r <= 1'b0; mem_req <= 1'b0; dev_cyc <= 32'd0;
+    rsz <= ram_size; ramb <= 8'd0; romb <= 5'd0; romb_sh <= 5'd0; pend <= 1'b0; go <= 1'b0; ce_r <= 1'b0; mem_req <= 1'b0; dev_cyc <= 32'd0;
   end else begin
     if (cpu_ce_nco & (pend | ce_r)) dev_cyc <= dev_cyc + 1'b1;
     ce_r <= ce_n;
