@@ -73,7 +73,7 @@ module x16_top #(
     input  wire [127:0] c_rd_data, input wire c_rd_valid
 );
     // ---------------------------------------------------------------- register block (cpu_clk)
-    wire        m_reset, m_cpu_sel, m_speed, m_hold, m_run; wire [1:0] m_ram_size;
+    wire        m_reset, m_cpu_sel, m_hold, m_run; wire [1:0] m_speed; wire [1:0] m_ram_size;
     wire [10:0] m_wbadd;
     wire [15:0] m_pad1, m_pad2;
     wire m_ms_stb; wire [7:0] m_ms_dx, m_ms_dy; wire [2:0] m_ms_btn;

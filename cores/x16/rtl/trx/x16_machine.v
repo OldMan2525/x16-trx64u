@@ -11,7 +11,7 @@ module x16_machine (
     input  wire         run,
     input  wire [1:0]   ram_size,   // CTRL b6:5 (high RAM size), sampled by x16_bus in reset
     input  wire         cpu_sel,
-    input  wire         speed,
+    input  wire [1:0]   speed,       // 0 = 8, 1 = 10, 2/3 = 20 MHz
     input  wire         hold,
     input  wire [63:0]  keys,
     input  wire [15:0]  pad1, pad2,

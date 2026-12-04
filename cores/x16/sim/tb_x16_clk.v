@@ -1,7 +1,7 @@
 `timescale 1ns/1ps
 module tb_x16_clk;
 reg clk = 0; always #20 clk = ~clk;      // 25.000 MHz
-reg reset = 1, speed = 0, hold = 0;
+reg reset = 1, hold = 0; reg [1:0] speed = 0;
 wire cpu_ce, ym_ce;
 x16_clk dut (.clk(clk), .reset(reset), .speed(speed), .hold(hold), .cpu_ce(cpu_ce), .ym_ce(ym_ce));
 integer ncpu = 0, nym = 0, errs = 0;
@@ -25,6 +25,7 @@ initial begin
   repeat (4) @(negedge clk); reset = 0;
   measure("8 MHz ", 8000000.0);
   speed = 1;  measure("10 MHz", 10000000.0);
+  speed = 2;  measure("20 MHz", 20000000.0);
   // live switch mid-run: 10 ms at 10 MHz then 10 ms at 8 MHz = 180000 enables
   ncpu = 0; speed = 1; repeat (250000) @(posedge clk); speed = 0; repeat (250000) @(posedge clk);
   $display("live switch: %0d enables in 20 ms (want 180000)", ncpu);
