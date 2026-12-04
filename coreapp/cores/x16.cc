@@ -25,6 +25,7 @@
 struct X16State {
     uint8_t cpu;            // 0 = 65C02, 1 = 65C816
     uint8_t speed;          // 0 = 8 MHz, 1 = 10 MHz
+    uint8_t hiram;          // 0 = 512K, 1 = 1MB, 2 = 2MB banked RAM (CTRL b6:5, applied at the core's reset)
     bool hold;              // the reset is held
     bool run;               // the ROM is in the core
 };
@@ -44,15 +45,18 @@ static X16State *x16_state(CoreCtx *c)
 static void write_ctrl(CoreCtx *c)
 {
     X16State *s = x16_state(c);
-    c->io->wr(X16_CTRL, (uint8_t)((s->hold ? X16_CTRL_HOLD : 0) | (s->cpu ? X16_CTRL_CPU : 0) | (s->speed ? X16_CTRL_SPEED : 0) | (s->run ? X16_CTRL_RUN : 0)));
+    c->io->wr(X16_CTRL, (uint8_t)((s->hold ? X16_CTRL_HOLD : 0) | (s->cpu ? X16_CTRL_CPU : 0) | (s->speed ? X16_CTRL_SPEED : 0) | (s->run ? X16_CTRL_RUN : 0) | (uint8_t)((s->hiram & 3) << X16_CTRL_RAM_SHIFT)));
 }
 
 // ---- settings ----------------------------------------------------------------------------------------------------------------
 static int op_cpu(CoreCtx *c, const OpArgs &a, OpOut &) { x16_state(c)->cpu = (uint8_t)a.i(0); write_ctrl(c); return OPE_OK; }
 static int op_speed(CoreCtx *c, const OpArgs &a, OpOut &) { x16_state(c)->speed = (uint8_t)a.i(0); write_ctrl(c); return OPE_OK; }
+static int op_hiram(CoreCtx *c, const OpArgs &a, OpOut &) { x16_state(c)->hiram = (uint8_t)a.i(0); write_ctrl(c); return OPE_OK; }
 static const ArgSpec bit_arg[] = { ARG_INT("value", 0, 1) };
 static const char *const cpu_names[] = { "65C02", "65C816" };
 static const char *const speed_names[] = { "8 MHz", "10 MHz" };
+static const ArgSpec ram_arg[] = { ARG_INT("value", 0, 2) };
+static const char *const hiram_names[] = { "512K", "1MB", "2MB" };
 static const char *const padmap_names[] = { "Default", "Custom" };
 // The 1541 (the cbm1541 library's settings, cbm1541_desc.h) with one change: the Drive Bus ID defaults to 9 (index 1), because the X16's DOS keeps device 8 for the SD card.
 // The library writes the number into the drive ($77/$78 of its RAM image and the hardware address register), so 8 .. 11 can be chosen; 8 only works without an SD image.
@@ -60,6 +64,7 @@ static const Setting settings[] = {
     { "CPU",     cpu_names,    2, 0, WHEN_RESET, "x16.set_cpu" },
     { "Speed",   speed_names,  2, 0, WHEN_LIVE,  "x16.set_speed" },
     { "Pad map", padmap_names, 2, 0, WHEN_LIVE,  "pad.set_map" },
+    { "High RAM", hiram_names, 3, 0, WHEN_RESET, "x16.set_hiram" },
     { "Drive",           c1541_on_names,   2, 1, WHEN_LIVE, "drive.set_power",      0 },
     { "Drive Bus ID",    c1541_id_names,   4, 1, WHEN_LIVE, "drive.set_bus_id",     0 },
     { "Extra RAM",       c1541_on_names,   2, 0, WHEN_LIVE, "drive.set_ram",        0 },
@@ -217,6 +222,7 @@ static void x16_register(OpRegistry &r)
     r.add_op("x16.put_rom", rom_arg, 1, op_put_rom);
     r.add_op("x16.set_cpu", bit_arg, 1, op_cpu);
     r.add_op("x16.set_speed", bit_arg, 1, op_speed);
+    r.add_op("x16.set_hiram", ram_arg, 1, op_hiram);
     r.add_op("x16.mount_reset", mount_args, 1, op_mount_reset);
     r.add_op("x16.service", 0, 0, op_service);
     r.add_op("x16.type_script", text_arg, 1, op_type);

@@ -7,6 +7,10 @@
 # LDA #9, JSR serial_listn (the KERNAL's IEC listen, found by signature; the CBDOS check of listn is skipped), then the same STA/JMP.
 import sys, os
 fast = "--fast" in sys.argv; sys.argv = [a for a in sys.argv if a != "--fast"]
+dev = 9   # --dev N: the device number LISTENed (full boot only: only the KERNAL's own listn consults CMDR-DOS, which owns unit 8 when an SD card is there)
+for a in list(sys.argv):
+    if a.startswith("--dev="): dev = int(a[6:]); sys.argv.remove(a)
+assert not (fast and dev != 9), "--dev needs the full boot (the fast stub skips the CBDOS check of listn)"
 here = os.path.dirname(os.path.abspath(__file__))
 rom = bytearray(open(sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, "rom/rom.bin"), "rb").read()); rom += bytes(524288 - len(rom))
 def put(addr, code):
@@ -21,7 +25,7 @@ if not fast:
   i = rom[:0x80].find(bytes([0x58, 0x38, 0x4C])); assert i >= 0, "cli/sec/jmp enter_basic not found in 'start'"
   eb = rom[i + 3] | rom[i + 4] << 8; assert 0xC000 <= eb < 0x10000 - 32
   stub = bytes([0x9C, 0x87, 0x02,                  # STZ $0287 (status)
-                0xA9, 0x09, 0x20, 0xB1, 0xFF,      # LDA #9  JSR LISTN
+                0xA9, dev, 0x20, 0xB1, 0xFF,      # LDA #dev  JSR LISTN
                 0xAD, 0x87, 0x02, 0x8D, 0x10, 0x9F, # LDA $0287  STA $9F10
                 0x4C, (eb + 14) & 255, (eb + 14) >> 8])   # JMP *
   put(eb, stub)

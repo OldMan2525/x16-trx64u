@@ -9,12 +9,13 @@
 #define X16_MBOX_STATUS 0x1A0           // b0 pending, b1 write, b2 unit, b7:4 request tag (DONE carries it back in b7:4)
 #define X16_MBOX_LBA    0x1A4
 #define X16_MBOX_DONE   0x1A8
-#define X16_CTRL        0x0A0           // b0 reset hold (1 after reset), b1 cpu_sel (0 = 65C02, 1 = 65C816), b2 speed (0 = 8 MHz, 1 = 10 MHz), b3 pause, b4 run (ROM loaded)
+#define X16_CTRL        0x0A0           // b0 reset hold (1 after reset), b1 cpu_sel (0 = 65C02, 1 = 65C816), b2 speed (0 = 8 MHz, 1 = 10 MHz), b3 pause, b4 run (ROM loaded), b6:5 high RAM size (0 = 512K, 1 = 1MB, 2/3 = 2MB)
 #define X16_CTRL_HOLD   0x01
 #define X16_CTRL_CPU    0x02
 #define X16_CTRL_SPEED  0x04
 #define X16_CTRL_PAUSE  0x08
 #define X16_CTRL_RUN    0x10
+#define X16_CTRL_RAM_SHIFT 5
 #define X16_WBADD       0x0A4           // 11 bit ROM window slot: low byte, then bits 10:8 (write the high byte too). Slot k of 8 KiB = WBADD k * 0x20
 #define X16_ADDR        0x0B0           // debug: CPU address sample; 0B4 DEV_CYC, 0B8 N_HIT, 0BC N_MISS (32 bit)
 #define X16_PAD1        0x0F4           // 16 bit, low byte first, the high byte commits (bit n = pad button n: Up Down Left Right B Y Select Start A X L R)
