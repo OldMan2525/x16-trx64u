@@ -18,6 +18,7 @@ area F5 X16
     setting CPU = 65C02 | 65C816 (default 65C02, at next reset)
     setting Speed = 8 MHz | 10 MHz (default 8 MHz, live)
     setting Pad map = Default | Custom (default Default, live)
+    setting High RAM = 512K | 1MB | 2MB (default 512K, at next reset)
   tab 2 Input
     task Map buttons, pad 1
     task Map buttons, pad 2

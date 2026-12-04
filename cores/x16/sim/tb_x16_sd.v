@@ -16,7 +16,7 @@ module tb_x16_sd;
     wire        m_mnt, ack_tgl; wire [31:0] m_sz; wire [3:0] ack_tag;
     wire        sd_pend, sd_wr; wire [3:0] sd_seq; wire [31:0] sd_lba;
     x16_regs regs (.clk(cpu), .we(rg_we), .re(rg_re), .addr(rg_a), .wdata(rg_wd), .rdata(rg_rd), .ack(rg_ack), .clk_m(clk),
-        .m_reset(), .m_cpu_sel(), .m_speed(), .m_hold(), .m_run(), .m_wbadd(), .m_pad1(), .m_pad2(),
+        .m_reset(), .m_cpu_sel(), .m_speed(), .m_hold(), .m_run(), .m_ram_size(), .m_wbadd(), .m_pad1(), .m_pad2(),
         .m_sd_present(m_mnt), .m_sd_sectors(m_sz), .sd_pend(sd_pend), .sd_wr(sd_wr), .sd_seq(sd_seq), .sd_lba(sd_lba), .sd_ack_tgl(ack_tgl), .sd_ack_tag(ack_tag),
         .st_addr(16'd0), .st_dev_cyc(32'd0), .st_hit(32'd0), .st_miss(32'd0), .st_paused(1'b0));
     wire [4:0] stg_k; wire stg_we; wire [127:0] stg_wl, stg_rl; wire mounted; integer n_reads, n_writes, n_bad;

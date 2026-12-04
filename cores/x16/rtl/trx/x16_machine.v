@@ -9,6 +9,7 @@ module x16_machine (
     input  wire         reset,
     input  wire         rst_mem,
     input  wire         run,
+    input  wire [1:0]   ram_size,   // CTRL b6:5 (high RAM size), sampled by x16_bus in reset
     input  wire         cpu_sel,
     input  wire         speed,
     input  wire         hold,
@@ -85,7 +86,7 @@ module x16_machine (
     wire [4:0] io_addr; wire [7:0] io_wdata; wire io_wr, io_rd, via1_cs, via2_cs, vera_cs, ym_cs;
     wire [7:0] via1_rd, via2_rd, vera_rd, ym_rd;
     wire mem_req, mem_we, mem_ack; wire [23:0] mem_addr; wire [7:0] mem_wdata, mem_rdata;
-    x16_bus bus (.clk(clk), .reset(rst), .cpu_ce_nco(cpu_ce), .mem_ready(run), .ce(ce), .addr(addr), .dout(cpu_dout), .din(cpu_din),
+    x16_bus bus (.clk(clk), .reset(rst), .cpu_ce_nco(cpu_ce), .mem_ready(run), .ram_size(ram_size), .ce(ce), .addr(addr), .dout(cpu_dout), .din(cpu_din),
         .we(we), .cyc(cyc), .vpb_n(vpb_n), .io_addr(io_addr), .io_wdata(io_wdata), .io_wr(io_wr), .io_rd(io_rd),
         .via1_cs(via1_cs), .via2_cs(via2_cs), .vera_cs(vera_cs), .ym_cs(ym_cs),
         .via1_rdata(via1_rd), .via2_rdata(via2_rd), .vera_rdata(vera_rd), .ym_rdata(ym_rd),
