@@ -78,15 +78,25 @@ module x16_machine (
 
     // ---- clocks, CPU, bus
     wire cpu_ce, ym_ce, sd_hold;
-    // IEC safety: the X16 KERNAL's IEC routines are timed for 8 MHz. While any IEC line is low (ours pulled, or the bus line as seen = a device
-    // pulls) and for 1 ms (25000 clk_m) after the bus has returned to idle, a 20 MHz setting runs at 8 MHz. 8 and 10 MHz settings are not touched.
-    wire iec_low = !iec_atn_o | !iec_clk_o | !iec_data_o | !iec_clk_i | !iec_data_i;
+    // IEC safety: the X16 KERNAL's IEC routines are timed for 8 MHz. A transaction STARTS only when the X16 itself pulls a line (every KERNAL
+    // access begins with our ATN/CLK/DATA); while it lasts, a line pulled by us OR by a device (e.g. a drive holding CLK while it seeks) keeps it
+    // going; it ends 1 ms (25000 clk_m) after the whole bus is idle. Meanwhile a 20 MHz setting runs at 8 MHz; 8 and 10 MHz are not touched.
+    // (Board 2026-12-04: the virtual 1541 holds a line low after core start until it is switched off and on; with 'any line low' as the trigger
+    // the Fast setting then stayed at 8 MHz. A device line no longer starts a transaction by itself.)
+    wire iec_our = !iec_atn_o | !iec_clk_o | !iec_data_o;
+    wire iec_bus = !iec_clk_i | !iec_data_i;
+    reg  iec_act = 1'b0;
+    wire iec_low = iec_our | (iec_act & iec_bus);
     reg [14:0] iec_hold = 15'd0;
     always @(posedge clk) begin
         if (rst) iec_hold <= 15'd0;
         else if (iec_low) iec_hold <= 15'd25000;
         else if (iec_hold != 15'd0) iec_hold <= iec_hold - 15'd1;
     end
+    always @(posedge clk)
+        if (rst) iec_act <= 1'b0;
+        else if (iec_our) iec_act <= 1'b1;
+        else if (!iec_low && iec_hold == 15'd1) iec_act <= 1'b0;
     wire iec_slow = iec_low | (iec_hold != 15'd0);
     wire [1:0] speed_eff = (speed[1] & iec_slow) ? 2'd0 : speed;
     x16_clk clkgen (.clk(clk), .reset(rst), .speed(speed_eff), .hold(hold | sd_hold), .cpu_ce(cpu_ce), .ym_ce(ym_ce));
