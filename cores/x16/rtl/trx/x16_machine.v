@@ -85,7 +85,10 @@ module x16_machine (
     // the Fast setting then stayed at 8 MHz. A device line no longer starts a transaction by itself.)
     wire iec_our = !iec_atn_o | !iec_clk_o | !iec_data_o;
     wire iec_bus = !iec_clk_i | !iec_data_i;
-    reg  iec_act = 1'b0;
+    // A device line may only extend a transaction for 2^26 clk_m (~2.7 s) after the X16's own last pull (covers spin-up and seeks); a device that
+    // holds a line indefinitely (board 2026-12-04: the virtual 1541 right after core start) can then cost at most ~2.7 s at 8 MHz, not the session.
+    reg  [25:0] iec_act_t = 26'd0;
+    wire iec_act = (iec_act_t != 26'd0);
     wire iec_low = iec_our | (iec_act & iec_bus);
     reg [14:0] iec_hold = 15'd0;
     always @(posedge clk) begin
@@ -94,9 +97,10 @@ module x16_machine (
         else if (iec_hold != 15'd0) iec_hold <= iec_hold - 15'd1;
     end
     always @(posedge clk)
-        if (rst) iec_act <= 1'b0;
-        else if (iec_our) iec_act <= 1'b1;
-        else if (!iec_low && iec_hold == 15'd1) iec_act <= 1'b0;
+        if (rst) iec_act_t <= 26'd0;
+        else if (iec_our) iec_act_t <= {26{1'b1}};
+        else if (!iec_low && iec_hold == 15'd1) iec_act_t <= 26'd0;      // whole bus idle for 1 ms: transaction over
+        else if (iec_act_t != 26'd0) iec_act_t <= iec_act_t - 26'd1;
     wire iec_slow = iec_low | (iec_hold != 15'd0);
     wire [1:0] speed_eff = (speed[1] & iec_slow) ? 2'd0 : speed;
     x16_clk clkgen (.clk(clk), .reset(rst), .speed(speed_eff), .hold(hold | sd_hold), .cpu_ce(cpu_ce), .ym_ce(ym_ce));

@@ -94,6 +94,7 @@ module tb_x16_boot;
     always @(posedge clk) if ((done && !go_on) || cycn >= maxms * 25000) begin
         if (go_on) dump_screen;
         $display("SD: mounted=%0d reads=%0d writes=%0d hold_clks=%0d", mounted, n_reads, n_writes, hold_clks);
+        $display("IEC at end: atn_o=%b clk_o=%b data_o=%b (1 = released) iec_low=%b iec_act=%b slow=%b speed_eff=%0d", m.iec_atn_o, m.iec_clk_o, m.iec_data_o, m.iec_low, m.iec_act, m.iec_slow, m.speed_eff);
         $display("END cyc=%0d vera_wr=%0d data_wr=%0d via=%0d i2c_start=%0d PC=%04h miss=%0d hit=%0d", cycn, v_n, d0_n, via_n, i2c_n, m.addr, dbg_miss, dbg_hit); $finish;
     end
     // +sdstop=1: every 5 ms look for the marker "SD OK" (screen codes) on the text screen; found -> dump the screen and end
