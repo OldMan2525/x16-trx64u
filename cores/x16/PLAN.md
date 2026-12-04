@@ -153,7 +153,10 @@ Parallel S batches: {2, 3, 6} then {4, 7, 8} then {5, 11-draft}.
 - [ ] PS/2 mouse via the SMC from a USB mouse if the host offers one.
 
 ## 3. Later: a fast mode (NOT now; only once the core runs)
-- [ ] Extra speed choices beyond 10 MHz (e.g. 16 / 20 MHz, or "max" = enable every clk_m cycle, 25 MHz, cache permitting).
+- [~] EXPERIMENTAL 20 MHz (branch x16-20mhz, sim only, not yet built): CTRL speed code {b7,b2} 2 = 20 MHz enables. x16_bus reworked: same-clock ce for
+  bank regs, ZP+stack RAM ($0002-$01FF, distributed RAM, DDR2 copy unused), L0 line-buffer hits (4 x 16 B, filled from x16_cache), posted writes; read miss ce on
+  mem_ack (3 clk_m for a cache hit); I/O unchanged (2 clk_m, one strobe). IEC lines low (+1 ms) force 8 MHz. Effective MHz (sim/run_perf.sh, 65C02): old bus
+  3.4 / 4.1 / 4.2 (8 / 10 / 20 raw); new bus 7.5 / 9.6 / 16.6. Menu label "Fast (~16 MHz)". Real KERNAL boots to READY at 20 MHz on both CPUs (~180 ms vs ~550 ms).
   Caveats: VERA bus timing (stays synchronous, fine), VIA timers must keep PHI2 = CPU rate (software timing depends on it), DDR2 miss
   rate goes up. Menu word rule (skill 6c): the setting must NOT be called "Turbo" (forbidden by desc_check) - use "Fast" / speed values.
 - [ ] Possibly a faster 65C816 option borrowing the SuperCPU 20 MHz rate accumulator (`cores/c64scpu/scpu_mem.v`).
