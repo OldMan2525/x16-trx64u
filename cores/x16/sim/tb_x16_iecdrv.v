@@ -3,7 +3,7 @@
 `timescale 1ns / 1ps
 module tb_x16_iecdrv;
     reg clk = 0, ui = 0; always #20 clk = ~clk; always #6.667 ui = ~ui;
-    reg reset = 1, run = 0; reg cpu_sel = 0, speed = 1;
+    reg reset = 1, run = 0; reg cpu_sel = 0; reg [1:0] speed = 1;
     integer maxms = 20, vlog = 200, v_n = 0, via_n = 0, i2c_n = 0, d0_n = 0, cycn = 0, k;
     initial begin
         if ($value$plusargs("cpu_sel=%d", k)) cpu_sel = k;

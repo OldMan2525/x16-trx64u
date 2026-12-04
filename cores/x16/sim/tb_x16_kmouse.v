@@ -4,7 +4,7 @@
 `timescale 1ns / 1ps
 module tb_x16_kmouse;
     reg clk = 0, ui = 0; always #20 clk = ~clk; always #6.667 ui = ~ui;
-    reg reset = 1, run = 0; reg cpu_sel = 0, speed = 1; integer maxms = 140, cycn = 0, errs = 0;
+    reg reset = 1, run = 0; reg cpu_sel = 0; reg [1:0] speed = 1; integer maxms = 140, cycn = 0, errs = 0;
     initial if ($value$plusargs("maxms=%d", maxms)) ;
     wire s_req_tgl, s_done_tgl, sw_req_tgl, sw_done_tgl; wire [19:0] s_req_line; wire [127:0] fill; wire [23:0] sw_req_addr; wire [7:0] sw_req_data;
     wire [3:0] vr, vg, vb; wire hs, vs, de, ls, fs; wire signed [15:0] ol, orr; wire ostb;

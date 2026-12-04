@@ -78,19 +78,30 @@ module x16_machine (
 
     // ---- clocks, CPU, bus
     wire cpu_ce, ym_ce, sd_hold;
-    x16_clk clkgen (.clk(clk), .reset(rst), .speed(speed), .hold(hold | sd_hold), .cpu_ce(cpu_ce), .ym_ce(ym_ce));
+    // IEC safety: the X16 KERNAL's IEC routines are timed for 8 MHz. While any IEC line is low (ours pulled, or the bus line as seen = a device
+    // pulls) and for 1 ms (25000 clk_m) after the bus has returned to idle, a 20 MHz setting runs at 8 MHz. 8 and 10 MHz settings are not touched.
+    wire iec_low = !iec_atn_o | !iec_clk_o | !iec_data_o | !iec_clk_i | !iec_data_i;
+    reg [14:0] iec_hold = 15'd0;
+    always @(posedge clk) begin
+        if (rst) iec_hold <= 15'd0;
+        else if (iec_low) iec_hold <= 15'd25000;
+        else if (iec_hold != 15'd0) iec_hold <= iec_hold - 15'd1;
+    end
+    wire iec_slow = iec_low | (iec_hold != 15'd0);
+    wire [1:0] speed_eff = (speed[1] & iec_slow) ? 2'd0 : speed;
+    x16_clk clkgen (.clk(clk), .reset(rst), .speed(speed_eff), .hold(hold | sd_hold), .cpu_ce(cpu_ce), .ym_ce(ym_ce));
     wire ce, we, cyc, sync, e_flag, irq_n, vpb_n;
     wire [15:0] addr; wire [7:0] cpu_dout, cpu_din;
     x16_cpu cpu (.clk(clk), .ce(ce), .reset(rst), .cpu_sel(cpu_sel), .irq_n(irq_n), .nmi_n(nmi_n), .addr(addr), .dout(cpu_dout),
         .din(cpu_din), .we(we), .cyc(cyc), .sync(sync), .e_flag(e_flag), .vpb_n(vpb_n));
     wire [4:0] io_addr; wire [7:0] io_wdata; wire io_wr, io_rd, via1_cs, via2_cs, vera_cs, ym_cs;
     wire [7:0] via1_rd, via2_rd, vera_rd, ym_rd;
-    wire mem_req, mem_we, mem_ack; wire [23:0] mem_addr; wire [7:0] mem_wdata, mem_rdata;
+    wire mem_req, mem_we, mem_ack, mem_inval; wire [23:0] mem_addr; wire [7:0] mem_wdata, mem_rdata; wire [127:0] mem_line;
     x16_bus bus (.clk(clk), .reset(rst), .cpu_ce_nco(cpu_ce), .mem_ready(run), .ram_size(ram_size), .ce(ce), .addr(addr), .dout(cpu_dout), .din(cpu_din),
         .we(we), .cyc(cyc), .vpb_n(vpb_n), .io_addr(io_addr), .io_wdata(io_wdata), .io_wr(io_wr), .io_rd(io_rd),
         .via1_cs(via1_cs), .via2_cs(via2_cs), .vera_cs(vera_cs), .ym_cs(ym_cs),
         .via1_rdata(via1_rd), .via2_rdata(via2_rd), .vera_rdata(vera_rd), .ym_rdata(ym_rd),
-        .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_ack(mem_ack),
+        .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_line(mem_line), .mem_ack(mem_ack), .inval(mem_inval),
         .dev_cyc(dbg_dev_cyc));
     assign dbg_addr = addr;
 
@@ -100,7 +111,7 @@ module x16_machine (
         .dma_rom(dma_rom), .wbadd(wbadd), .dma_done_tgl(dma_done_tgl), .dma_rdata(dma_rdata),
         .w_req(w_req), .w_we(w_we), .w_addr(w_addr), .w_wdata(w_wdata), .w_rdata(w_rdata), .w_ack(w_ack));
     x16_cache cache (.clk(clk), .rst(rst_mem), .flush(1'b0), .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata),
-        .mem_rdata(mem_rdata), .mem_ack(mem_ack), .w_req(w_req), .w_we(w_we), .w_addr(w_addr), .w_wdata(w_wdata), .w_rdata(w_rdata), .w_ack(w_ack),
+        .mem_rdata(mem_rdata), .mem_line(mem_line), .mem_ack(mem_ack), .inval(mem_inval), .w_req(w_req), .w_we(w_we), .w_addr(w_addr), .w_wdata(w_wdata), .w_rdata(w_rdata), .w_ack(w_ack),
         .s_req_tgl(s_req_tgl), .s_req_line(s_req_line), .s_done_tgl(s_done_tgl), .fill(fill),
         .sw_req_tgl(sw_req_tgl), .sw_req_addr(sw_req_addr), .sw_req_data(sw_req_data), .sw_done_tgl(sw_done_tgl),
         .n_hit(dbg_hit), .n_miss(dbg_miss));
