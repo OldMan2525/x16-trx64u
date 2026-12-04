@@ -17,6 +17,8 @@
 #include "pad.h"
 #include "sectors.h"
 #include "mousesink.h"
+#include "cbm1541.h"
+#include "cbm1541_desc.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -52,11 +54,19 @@ static const ArgSpec bit_arg[] = { ARG_INT("value", 0, 1) };
 static const char *const cpu_names[] = { "65C02", "65C816" };
 static const char *const speed_names[] = { "8 MHz", "10 MHz" };
 static const char *const padmap_names[] = { "Default", "Custom" };
-static const Setting settings[3] = {
+// The 1541 (the cbm1541 library's settings, cbm1541_desc.h) with one change: the Drive Bus ID defaults to 9 (index 1), because the X16's DOS keeps device 8 for the SD card.
+// The library writes the number into the drive ($77/$78 of its RAM image and the hardware address register), so 8 .. 11 can be chosen; 8 only works without an SD image.
+static const Setting settings[] = {
     { "CPU",     cpu_names,    2, 0, WHEN_RESET, "x16.set_cpu" },
     { "Speed",   speed_names,  2, 0, WHEN_LIVE,  "x16.set_speed" },
     { "Pad map", padmap_names, 2, 0, WHEN_LIVE,  "pad.set_map" },
+    { "Drive",           c1541_on_names,   2, 1, WHEN_LIVE, "drive.set_power",      0 },
+    { "Drive Bus ID",    c1541_id_names,   4, 1, WHEN_LIVE, "drive.set_bus_id",     0 },
+    { "Extra RAM",       c1541_on_names,   2, 0, WHEN_LIVE, "drive.set_ram",        0 },
+    { "Disk swap delay", c1541_swap_names, 10, 0, WHEN_LIVE, "drive.set_swap_delay", 0 },
+    { "LED Load Indicator", c1541_led_names, 2, 0, WHEN_LIVE, "led.load", 0 },
 };
+#define X16_NSETTINGS ((int)(sizeof(settings) / sizeof(settings[0])))
 
 // The pad word's bit n is the button n of x16_pad.v: Up Down Left Right B Y Select Start A X L R. The default map is the SNES layout printed on the pad.
 static const char *const pad_names[12] = { "Up", "Down", "Left", "Right", "B", "Y", "Select", "Start", "A", "X", "L", "R" };
@@ -109,8 +119,9 @@ static int op_put_rom(CoreCtx *c, const OpArgs &a, OpOut &o)
 }
 static const ArgSpec rom_arg[] = { ARG_BLOB("data") };
 
-static const RomSpec roms[1] = {
+static const RomSpec roms[2] = {
     { "ROM", { "rom.bin", 0 }, { X16_ROM_256K, X16_ROM_512K, 0 }, true, 0, "x16.put_rom" },
+    CBM1541_ROM,                                              // optional: without it the machine runs and the virtual drive stays absent
 };
 
 // ---- control ------------------------------------------------------------------------------------------------------------------
@@ -146,9 +157,20 @@ static int op_service(CoreCtx *c, const OpArgs &, OpOut &o)
         o.more = true;
     }
     sec_idle(c);                                              // the idle sync of a written image
+    if (cbm1541_service(c)) {                                 // the 1541's write-back and poll (T104.1 D15)
+        o.more = true;
+    }
     return OPE_OK;
 }
 
+// The text the library types for Run Disk / Mount & Run (LOAD"*",<id>): the X16 core has no keystroke injection yet (the keyboard is the host's scan through the SMC model), so
+// the operation says so; the T206 rule of the repo wants the descriptor to have a type_op. The disk itself mounts as usual: LOAD"*",9 by hand.
+static int op_type(CoreCtx *, const OpArgs &, OpOut &o)
+{
+    snprintf(o.msg, o.msglen, "The X16 core cannot type for you yet: mount the disk, then LOAD\"$\",9 on the machine.");
+    return OPE_FAILED;
+}
+static const ArgSpec text_arg[] = { ARG_STRING("text", 63) };
 // Choose an SD image and start over with it (the KERNAL looks for the card at boot).
 static int op_mount_reset(CoreCtx *c, const OpArgs &a, OpOut &o)
 {
@@ -166,22 +188,27 @@ static const OpBind sd0[] = { B_INT("unit", 0) };
 static const OpBind mnt_reset[] = { B_FILE("path") };
 static const OpBind mnt[] = { B_FILE("path"), B_INT("unit", 0) };
 
-static const Task tasks[] = {
+static const Task tasks[5 + CBM1541_NTASKS] = {
     { "Reset",              "machine.cold_reset",  0, 0, true },
     { "Reload ROMs, reset", "machine.reload_roms", 0, 0, true },
     { "Eject the SD image", "sectors.eject",       sd0, 1, false },
     { "Map buttons, pad 1", "menu.pad_map_1",      0, 0, false, 0, 0, false, 0, "input" },
     { "Map buttons, pad 2", "menu.pad_map_2",      0, 0, false, 0, 0, false, 0, "input" },
+    CBM1541_TASKS,
 };
 
 static const FileAction img_actions[] = {
     { "Mount SD image and reset", "x16.mount_reset", mnt_reset, 1, true },
     { "Mount SD image",           "sectors.mount",   mnt,       2, false },
 };
-static const FileType filetypes[] = { { ".img", img_actions, 2 }, { ".bin", img_actions, 2 }, { ".sdcard", img_actions, 2 } };
-
+// The disk images, the library's own tables (the repo's T206 rule: the same Run Disk beside Mount Disk in every core, with a type_op).
+static const FileType filetypes[] = {
+    { ".img", img_actions, 2 }, { ".bin", img_actions, 2 }, { ".sdcard", img_actions, 2 },
+    CBM1541_FILETYPES,
+};
 static const MediaSlot media[] = {
     { "SD", "x16.sd.image", "sectors.eject", sd0, 1, 0, ".img,.bin,.sdcard", "Mount SD image", 0, 0 },
+    CBM1541_MEDIA,
 };
 
 static void x16_register(OpRegistry &r)
@@ -192,12 +219,15 @@ static void x16_register(OpRegistry &r)
     r.add_op("x16.set_speed", bit_arg, 1, op_speed);
     r.add_op("x16.mount_reset", mount_args, 1, op_mount_reset);
     r.add_op("x16.service", 0, 0, op_service);
+    r.add_op("x16.type_script", text_arg, 1, op_type);
     r.add_state("x16.sd.image", sec_state<0>);
+    cbm1541_register(r);
 }
 
 // The USB mouse as counters (mousesink.h): DY commits the pair, the SMC (x16_smc.v) turns the deltas into PS/2 packets for the KERNAL (step 127 = one PS/2 packet)
 static const MouseSinkSpec mouse = { X16_MOUSE_DX, X16_MOUSE_DY, X16_MOUSE_BTN, 4000, 127, 2, MOUSE_COUNTERS };
-static const char *const caps[] = { "pad", "sdcard", "mouse" };
+// "iec", "drive_a": the C64U's 1541 (drive_l2) is on the IEC bus of the core (layer2_x16.v), served by the cbm1541 library
+static const char *const caps[] = { "pad", "sdcard", "mouse", "iec", "drive_a" };
 
 extern const CoreDesc x16_desc;
 const CoreDesc x16_desc = {
@@ -208,11 +238,11 @@ const CoreDesc x16_desc = {
     "x16",
     "X16 Settings",
     1,
-    roms, 1,
-    settings, 3,
-    tasks, 5,
-    filetypes, 3,
-    media, 1,
+    roms, 2,
+    settings, X16_NSETTINGS,
+    tasks, 5 + CBM1541_NTASKS,
+    filetypes, 3 + CBM1541_NFILETYPES,
+    media, 2,
     // 640 x 480 at scale 2 is 1280 x 960, centred on 1920 x 1080: x0 = 320, y0 = 60
     { 640, 480, 2, 320, 60, 0x01000000u + X16_W_FB, X16_FB_STRIDE_V, 4, X16_FB_LATEST, X16_FRAME_SEQ, X16_FB_BASE, X16_FB_STRIDE },
     { X16_CTRL, X16_CTRL_PAUSE, 200 },
@@ -220,12 +250,12 @@ const CoreDesc x16_desc = {
     "x16.service", 16, false,
     0, 0,
     x16_register,
-    caps, 3,
+    caps, 5,
     false,
-    0, 0, 0, 0, 0, &sd_card, &mouse, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,     // id_shared ... own_volume (sector_media is the sixth)
+    0, 0, 0, 0, 0, &sd_card, &mouse, 0, "x16.type_script", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,     // id_shared ... own_volume (sector_media is the sixth; fbwin, type_op, run_op follow the mouse)
     &pad_spec,
     0, false,                                  // live_ms, menu_first
-    0, 0,                                      // media_flush, media_pending
-    0,                                         // mount_slots
+    cbm1541_media_flush, cbm1541_media_pending,   // the drive's write-back
+    &cbm1541_mount_slots,                      // Drive A (the SD card is the sector media, mediamounts.cc counts both)
     &hk_console,                               // the default hotkey map (hk_defaults.h)
 };

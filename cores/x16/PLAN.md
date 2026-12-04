@@ -165,3 +165,9 @@ Parallel S batches: {2, 3, 6} then {4, 7, 8} then {5, 11-draft}.
 - VERA's `extbus` patch: read data latency must fit a CPU cycle at 10 MHz (2.5 clk_m cycles): reads use the registered rddata at the
   start of the cycle; check against VERA sim.
 - 65C816 in the X16 KERNAL: emulation mode only until software switches; vectors at $FFE4.. come from ROM bank 0.
+
+## Virtual 1541 (issue #5, branch x16-vdrive)
+- Gateware: layer2_x16.v (generated, tools/gen_mono.py edit_drive) carries Gideon's drive_l2 as cores/vc20 does (register stage on drv_io, drive_leds_map, iec_bus drv side = the drive); mono/build_mono.tcl reads cores/c1541/drive_leds_map.v. The host (mono/host: gideon_vhdl.tcl, iec_bus.v, top.v with the drv_* / snoop / drv_io / gcr_io routing and DDR2 port) already had everything: nothing to change there. The Gideon via6522 clash is untouched (x16_via6522 rename).
+- gen_mono.py: mono/host is the hand-kept 0.2.1 copy, so it is left alone unless --host is given (before, --check failed on host/top.v).
+- App (coreapp/cores/x16.cc): caps iec + drive_a, optional 1541 ROM, the library's settings (Drive On/Off = DR_POWER: drive_l2 releases CLK/DATA when off, so real drives work alone; Drive Bus ID default 9, 8..11; Extra RAM; swap delay; LED), tasks, media Drive A, .d64/.g64/.rom actions, cbm1541_service in x16.service. Run Disk / Mount & Run need a type_op: x16.type_script only reports that typing is not available yet (T206 test_desc demands one).
+- Cost estimate (no synthesis here): +1 RAMB18 (floppy_param_mem; the drive's RAM/ROM/GCR tracks are in the DDR2, drive_mem's 32-line cache is LUT RAM), about +2,000 LUT, +1,400 FF. Check with synth_check_drive.tcl before the flat build.

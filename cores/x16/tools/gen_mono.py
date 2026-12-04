@@ -74,7 +74,7 @@ def edit_l2(t):
     t = sub1(t, r"\A.*?(?=`timescale)",
              "// X16 (step 10): the Commander X16 (cores/x16/rtl: x16_top = x16_machine + x16_regs + x16_ddrx + x16_pixw + audio) as the layer-2 module of a LARGE core, derived\n"
              "// from cores/snes/layer2_snes.v by cores/x16/tools/gen_mono.py: same ports plus clk_m (25 MHz, mono/host/top.v), x16_top instead of snes_core, the app's RAM\n"
-             "// window (dma_*) answered by the machine, everything the X16 does not have (1541, cartridge slot, SID sockets, tape, paddles) tied idle as in the SNES core. The IEC bus (VIA1 port B) is the host's iec_bus (no drive) to the C64U port.\n"
+             "// window (dma_*) answered by the machine, everything the X16 does not have (cartridge slot, SID sockets, tape, paddles) tied idle as in the SNES core. The IEC bus (VIA1 port B) is the host's iec_bus to the C64U port, with the C64U's own 1541 (drive_l2, as cores/vc20) on it.\n"
              "// Machine memory: DDR2 port c_*; picture: DDR2 port e_*; both documented in rtl/trx/x16_top.v.\n", "header")
     t = sub1(t, r"module layer2_snes #\(", "module layer2_x16 #(", "module name")
     t = sub1(t, r"(    input  wire cpu_clk,\n)", "    input  wire clk_m,\n    input  wire cpu_clk,\n", "clk_m port")
@@ -102,9 +102,9 @@ def edit_l2(t):
     t = sub1(t, r"    // The application's RAM window \(dma_\*, port_\*\).*?    assign dma_rdata_q = 8'd0;\n",
              "    // The application's RAM window (dma_*) is served by x16_top (the machine's ROM / RAM window, x16_win); the second port (port_*, win_port_*) is not used.\n", "dma window block")
     iec = """    // IEC bus: VIA1 port B of the machine (clk_m) <-> the C64U's IEC port through the host's iec_bus (as cores/vc20): wired AND with the board pins, 2-flop synchronisers
-    // into clk_m (inside iec_bus), port_off = the app / JTAG switch (and the host's decouple / port lock). No internal drive (drv_* idle). Levels: 1 = high; the
+    // into clk_m (inside iec_bus), port_off = the app / JTAG switch (and the host's decouple / port lock). The internal drive (drive_l2 above) is on the drv_* side. Levels: 1 = high; the
     // board pins are 1 = low (handled in iec_bus). The c64_*_o outputs are the machine's pulls, for the host's debug register 0x24.
-    wire b_atn_i, b_clk_i, b_data_i, b_drv_atn_i, b_drv_clk_i, b_drv_data_i;
+    wire b_atn_i, b_clk_i, b_data_i;
     assign c64_atn_o = x_atn_o;
     assign c64_clk_o = x_clk_o;
     assign c64_data_o = x_data_o;
@@ -113,7 +113,7 @@ def edit_l2(t):
     iec_bus iec (
         .clk(clk_m), .c64_atn_o(x_atn_o), .c64_clk_o(x_clk_o), .c64_data_o(x_data_o),
         .c64_atn_i(b_atn_i), .c64_clk_i(b_clk_i), .c64_data_i(b_data_i),
-        .cpu_clk(cpu_clk), .drv_clk_o(1'b1), .drv_data_o(1'b1),
+        .cpu_clk(cpu_clk), .drv_clk_o(d_clk_o), .drv_data_o(d_data_o),
         .drv_atn_i(b_drv_atn_i), .drv_clk_i(b_drv_clk_i), .drv_data_i(b_drv_data_i),
         .port_off(iec_port_off),
         .port_atn_i(IEC_ATN_I), .port_clk_i(IEC_CLOCK_I), .port_data_i(IEC_DATA_I),
@@ -121,6 +121,47 @@ def edit_l2(t):
     );
 """
     t = sub1(t, r"    assign c64_atn_o = 1'b1;\n    assign c64_clk_o = 1'b1;\n    assign c64_data_o = 1'b1;\n    assign IEC_ATN_O = 1'b0;\n    assign IEC_CLOCK_O = 1'b0;\n    assign IEC_DATA_O = 1'b0;\n", iec, "IEC tie-offs")
+    return t
+
+
+def edit_drive(t):
+    """the SNES tie-offs of the 1541 windows / drive outputs -> Gideon's drive_l2 as in cores/vc20/layer2_vc20.v (register stage on drv_io, drive LEDs via drive_leds_map)"""
+    new = """    // the 1541 (as cores/vc20/layer2_vc20.v): the C64U's own drive, Gideon's drive_l2 (cache + memory in the DDR2 through the host's drive port drv_*, GCR / param windows
+    // drv_io_* / gcr_io_*). Its IEC pins are on the drv side of the iec_bus below. Without a ROM image from the app it stays stopped / absent (the bus is released).
+    // The default device number is 8 (the drive's own registers, set by the app): the X16's DOS keeps 8 for the SD card, cores/x16/PLAN.md.
+    wire [2:0] drva_leds_n;
+    drive_leds_map drv_led_map (.drv_leds_n(drva_leds_n), .drive_leds_n(drive_leds_n));
+    // The drive's register bus enters through one register stage (as the VIC-20 core, T189 section 5): the host waits for the core's ack (65535-clock time-out).
+    reg        drv_io_rd_q = 1'b0, drv_io_wr_q = 1'b0;
+    reg [23:0] drv_io_addr_q = 24'd0;
+    reg [7:0]  drv_io_wdata_q = 8'd0;
+    always @(posedge cpu_clk) begin
+        drv_io_rd_q    <= drv_io_rd & ~cpu_rst;
+        drv_io_wr_q    <= drv_io_wr & ~cpu_rst;
+        drv_io_addr_q  <= drv_io_addr;
+        drv_io_wdata_q <= drv_io_wdata;
+    end
+    wire b_drv_atn_i, b_drv_clk_i, b_drv_data_i, d_clk_o, d_data_o;
+    assign drv_clk_o = d_clk_o;
+    assign drv_data_o = d_data_o;
+    drive_l2 drv (
+        .clock(cpu_clk), .reset(cpu_rst), .tick_16MHz(drv_t16), .tick_4MHz(drv_t4), .tick_1kHz(drv_t1k),
+        .drv_io_read(drv_io_rd_q), .drv_io_write(drv_io_wr_q), .drv_io_addr(drv_io_addr_q), .drv_io_wdata(drv_io_wdata_q),
+        .drv_io_rdata(drv_io_rdata), .drv_io_ack(drv_io_ack), .drv_io_nc(drv_io_nc),
+        .gcr_io_read(gcr_io_rd), .gcr_io_write(gcr_io_wr), .gcr_io_addr(gcr_io_addr), .gcr_io_wdata(gcr_io_wdata),
+        .gcr_io_rdata(gcr_io_rdata), .gcr_io_ack(gcr_io_ack), .gcr_io_nc(gcr_io_nc),
+        .dp_req_tgl(drv_tgl), .dp_addr(drv_addr), .dp_we(drv_we), .dp_wdata(drv_wdata), .dp_be(drv_be),
+        .dp_done_tgl(drv_done_tgl), .dp_rdata(drv_done_rdata),
+        .snoop_tag(snp_tag), .snoop_request(snp_req), .snoop_rwn(snp_rwn), .snoop_addr(snp_addr),
+        .snoop_be(snp_be), .snoop_wdata(snp_wdata), .snoop_rdata(snp_rdata), .snoop_rack(snp_rack),
+        .snoop_rack_tag(snp_rack_tag), .snoop_dack_tag(snp_dack_tag),
+        .drive_stop(drv_c64_stop), .halt(1'b0), .c64_reset_n(drv_c64_rst_n), .iec_reset_n(iec_rst_n_cpu),
+        .iec_atn_i(b_drv_atn_i), .iec_clk_i(b_drv_clk_i), .iec_data_i(b_drv_data_i),
+        .iec_clk_o(d_clk_o), .iec_data_o(d_data_o), .leds_n(drva_leds_n),
+        .dbg(drive_dbg), .cpu_trace(), .cpu_trace_valid()
+    );
+"""
+    t = sub1(t, r"    // the 1541 and the serial bus do not exist here.*?    assign drive_leds_n = 3'b111;\n", new, "1541 tie-offs")
     return t
 
 
@@ -141,7 +182,7 @@ def edit_tcl(t):
         "$hd/dfx_decouple.v]\n# a variant may leave a host block out: its file is replaced by a stub with the same ports (cores/x16/mono/stubs), mono/host stays as it is\n"
         "if {[info exists ::env(TRX_STUB)]} {\n  foreach m $::env(TRX_STUB) {\n    set k [lsearch -exact $host_v $hd/$m.v]\n"
         "    if {$k < 0} { error \"TRX_STUB: no host file $m.v\" }\n    set host_v [lreplace $host_v $k $k $x16/mono/stubs/${m}_stub.v]\n"
-        "    puts \"=== x16 mono: host block $m stubbed\"\n  }\n}\nread_verilog $host_v\nread_vhdl -library work $gvhdl\n", "stub block")
+        "    puts \"=== x16 mono: host block $m stubbed\"\n  }\n}\nread_verilog $host_v\n# the 1541's LED map (the drive itself, drive_l2 / drive_unit / drive_mem and Gideon's 1541, is in $gvhdl above; iec_bus.v is in host_v)\nread_verilog ../cores/c1541/drive_leds_map.v\nread_vhdl -library work $gvhdl\n", "stub block")
     t = sub1(t, r"# layer 2: the machine as tools/snes_gen\.py makes it.*?\nset fh \[open \$snes/layer2_snes\.v\]",
         "# layer 2: the X16 (core_sources.tcl: rtl/trx glue, VERA, CPUs, jt51, VIA); layer2_x16.v becomes the module \"layer2\" that top.v instantiates\n"
         "set x16_out $bdir\nsource $x16/core_sources.tcl\nx16_read\nset fh [open $x16/layer2_x16.v]", "layer2 head")
@@ -189,7 +230,7 @@ def build(ref, out):
     shutil.copy(stub, os.path.join(out, "mono/stubs/overlay_stub.v"))
     if set(ports(stub)) != set(ports(os.path.join(hd, "overlay.v"))):
         sys.exit("gen_mono: overlay_stub.v and host overlay.v port lists differ")
-    l2 = edit_l2(rd(os.path.join(snes, "layer2_snes.v")))
+    l2 = edit_drive(edit_l2(rd(os.path.join(snes, "layer2_snes.v"))))
     outs, bad = check_l2(l2)
     if bad:
         sys.exit("gen_mono: layer2_x16.v outputs not driven exactly once: %s" % bad)
@@ -212,16 +253,26 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ref", default=os.path.expanduser("~/TRX64U-MultiCore"))
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--host", action="store_true", help="also regenerate / compare mono/host from the reference tree (the 0.2.0 SNES copy). On the 0.2.1 line mono/host is a hand-updated 0.2.1 copy (mono/host/FROM): it is left alone without this flag")
     a = ap.parse_args()
     if a.check:
         tmp = tempfile.mkdtemp()
         build(a.ref, tmp)
-        for rel in ("layer2_x16.v", "mono/build_mono.tcl", "mono/build.sh", "mono/host/top.v", "mono/host/pins.xdc", "mono/host/FROM", "mono/stubs/overlay_stub.v"):
+        rels = ["layer2_x16.v", "mono/build_mono.tcl", "mono/build.sh", "mono/stubs/overlay_stub.v"]
+        if a.host:
+            rels += ["mono/host/top.v", "mono/host/pins.xdc", "mono/host/FROM"]
+        for rel in rels:
             if not filecmp.cmp(os.path.join(tmp, rel), os.path.join(X16, rel), shallow=False):
                 sys.exit("gen_mono --check: %s differs" % rel)
         print("gen_mono --check: identical")
     else:
-        files = build(a.ref, X16)
+        if a.host:
+            files = build(a.ref, X16)
+        else:
+            tmp = tempfile.mkdtemp()
+            files = build(a.ref, tmp)
+            for rel in ("layer2_x16.v", "mono/build_mono.tcl", "mono/build.sh", "mono/stubs/overlay_stub.v"):
+                shutil.copy(os.path.join(tmp, rel), os.path.join(X16, rel))
         print("gen_mono: wrote layer2_x16.v, mono/host (%d files), mono/stubs/overlay_stub.v" % len(files))
 
 

@@ -1,6 +1,6 @@
 // X16 (step 10): the Commander X16 (cores/x16/rtl: x16_top = x16_machine + x16_regs + x16_ddrx + x16_pixw + audio) as the layer-2 module of a LARGE core, derived
 // from cores/snes/layer2_snes.v by cores/x16/tools/gen_mono.py: same ports plus clk_m (25 MHz, mono/host/top.v), x16_top instead of snes_core, the app's RAM
-// window (dma_*) answered by the machine, everything the X16 does not have (1541, cartridge slot, SID sockets, tape, paddles) tied idle as in the SNES core. The IEC bus (VIA1 port B) is the host's iec_bus (no drive) to the C64U port.
+// window (dma_*) answered by the machine, everything the X16 does not have (cartridge slot, SID sockets, tape, paddles) tied idle as in the SNES core. The IEC bus (VIA1 port B) is the host's iec_bus to the C64U port, with the C64U's own 1541 (drive_l2, as cores/vc20) on it.
 // Machine memory: DDR2 port c_*; picture: DDR2 port e_*; both documented in rtl/trx/x16_top.v.
 `timescale 1ns / 1ps
 module layer2_x16 #(
@@ -289,31 +289,44 @@ module layer2_x16 #(
     assign win_port_we = 1'b0;
     assign win_port_wdata = 8'd0;
 
-    // the 1541 and the serial bus do not exist here: the windows of the application answer at once with 0
-    reg drv_ack_r = 1'b0, gcr_ack_r = 1'b0;
+    // the 1541 (as cores/vc20/layer2_vc20.v): the C64U's own drive, Gideon's drive_l2 (cache + memory in the DDR2 through the host's drive port drv_*, GCR / param windows
+    // drv_io_* / gcr_io_*). Its IEC pins are on the drv side of the iec_bus below. Without a ROM image from the app it stays stopped / absent (the bus is released).
+    // The default device number is 8 (the drive's own registers, set by the app): the X16's DOS keeps 8 for the SD card, cores/x16/PLAN.md.
+    wire [2:0] drva_leds_n;
+    drive_leds_map drv_led_map (.drv_leds_n(drva_leds_n), .drive_leds_n(drive_leds_n));
+    // The drive's register bus enters through one register stage (as the VIC-20 core, T189 section 5): the host waits for the core's ack (65535-clock time-out).
+    reg        drv_io_rd_q = 1'b0, drv_io_wr_q = 1'b0;
+    reg [23:0] drv_io_addr_q = 24'd0;
+    reg [7:0]  drv_io_wdata_q = 8'd0;
     always @(posedge cpu_clk) begin
-        drv_ack_r <= drv_io_rd | drv_io_wr;
-        gcr_ack_r <= gcr_io_rd | gcr_io_wr;
+        drv_io_rd_q    <= drv_io_rd & ~cpu_rst;
+        drv_io_wr_q    <= drv_io_wr & ~cpu_rst;
+        drv_io_addr_q  <= drv_io_addr;
+        drv_io_wdata_q <= drv_io_wdata;
     end
-    assign drv_io_ack = drv_ack_r;
-    assign gcr_io_ack = gcr_ack_r;
-    assign drv_io_rdata = 8'd0;
-    assign gcr_io_rdata = 8'd0;
-    assign drv_io_nc = 1'b0;
-    assign gcr_io_nc = 1'b0;
-    assign drv_tgl = 1'b0;
-    assign drv_addr = 26'd0;
-    assign drv_be = 4'd0;
-    assign drv_we = 1'b0;
-    assign drv_wdata = 32'd0;
-    assign drv_clk_o = 1'b1;
-    assign drv_data_o = 1'b1;
-    assign drive_dbg = 256'd0;
-    assign drive_leds_n = 3'b111;
+    wire b_drv_atn_i, b_drv_clk_i, b_drv_data_i, d_clk_o, d_data_o;
+    assign drv_clk_o = d_clk_o;
+    assign drv_data_o = d_data_o;
+    drive_l2 drv (
+        .clock(cpu_clk), .reset(cpu_rst), .tick_16MHz(drv_t16), .tick_4MHz(drv_t4), .tick_1kHz(drv_t1k),
+        .drv_io_read(drv_io_rd_q), .drv_io_write(drv_io_wr_q), .drv_io_addr(drv_io_addr_q), .drv_io_wdata(drv_io_wdata_q),
+        .drv_io_rdata(drv_io_rdata), .drv_io_ack(drv_io_ack), .drv_io_nc(drv_io_nc),
+        .gcr_io_read(gcr_io_rd), .gcr_io_write(gcr_io_wr), .gcr_io_addr(gcr_io_addr), .gcr_io_wdata(gcr_io_wdata),
+        .gcr_io_rdata(gcr_io_rdata), .gcr_io_ack(gcr_io_ack), .gcr_io_nc(gcr_io_nc),
+        .dp_req_tgl(drv_tgl), .dp_addr(drv_addr), .dp_we(drv_we), .dp_wdata(drv_wdata), .dp_be(drv_be),
+        .dp_done_tgl(drv_done_tgl), .dp_rdata(drv_done_rdata),
+        .snoop_tag(snp_tag), .snoop_request(snp_req), .snoop_rwn(snp_rwn), .snoop_addr(snp_addr),
+        .snoop_be(snp_be), .snoop_wdata(snp_wdata), .snoop_rdata(snp_rdata), .snoop_rack(snp_rack),
+        .snoop_rack_tag(snp_rack_tag), .snoop_dack_tag(snp_dack_tag),
+        .drive_stop(drv_c64_stop), .halt(1'b0), .c64_reset_n(drv_c64_rst_n), .iec_reset_n(iec_rst_n_cpu),
+        .iec_atn_i(b_drv_atn_i), .iec_clk_i(b_drv_clk_i), .iec_data_i(b_drv_data_i),
+        .iec_clk_o(d_clk_o), .iec_data_o(d_data_o), .leds_n(drva_leds_n),
+        .dbg(drive_dbg), .cpu_trace(), .cpu_trace_valid()
+    );
     // IEC bus: VIA1 port B of the machine (clk_m) <-> the C64U's IEC port through the host's iec_bus (as cores/vc20): wired AND with the board pins, 2-flop synchronisers
-    // into clk_m (inside iec_bus), port_off = the app / JTAG switch (and the host's decouple / port lock). No internal drive (drv_* idle). Levels: 1 = high; the
+    // into clk_m (inside iec_bus), port_off = the app / JTAG switch (and the host's decouple / port lock). The internal drive (drive_l2 above) is on the drv_* side. Levels: 1 = high; the
     // board pins are 1 = low (handled in iec_bus). The c64_*_o outputs are the machine's pulls, for the host's debug register 0x24.
-    wire b_atn_i, b_clk_i, b_data_i, b_drv_atn_i, b_drv_clk_i, b_drv_data_i;
+    wire b_atn_i, b_clk_i, b_data_i;
     assign c64_atn_o = x_atn_o;
     assign c64_clk_o = x_clk_o;
     assign c64_data_o = x_data_o;
@@ -322,7 +335,7 @@ module layer2_x16 #(
     iec_bus iec (
         .clk(clk_m), .c64_atn_o(x_atn_o), .c64_clk_o(x_clk_o), .c64_data_o(x_data_o),
         .c64_atn_i(b_atn_i), .c64_clk_i(b_clk_i), .c64_data_i(b_data_i),
-        .cpu_clk(cpu_clk), .drv_clk_o(1'b1), .drv_data_o(1'b1),
+        .cpu_clk(cpu_clk), .drv_clk_o(d_clk_o), .drv_data_o(d_data_o),
         .drv_atn_i(b_drv_atn_i), .drv_clk_i(b_drv_clk_i), .drv_data_i(b_drv_data_i),
         .port_off(iec_port_off),
         .port_atn_i(IEC_ATN_I), .port_clk_i(IEC_CLOCK_I), .port_data_i(IEC_DATA_I),

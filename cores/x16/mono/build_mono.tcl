@@ -75,6 +75,8 @@ if {[info exists ::env(TRX_STUB)]} {
   }
 }
 read_verilog $host_v
+# the 1541's LED map (the drive itself, drive_l2 / drive_unit / drive_mem and Gideon's 1541, is in $gvhdl above; iec_bus.v is in host_v)
+read_verilog ../cores/c1541/drive_leds_map.v
 read_vhdl -library work $gvhdl
 
 # layer 2: the X16 (core_sources.tcl: rtl/trx glue, VERA, CPUs, jt51, VIA); layer2_x16.v becomes the module "layer2" that top.v instantiates
