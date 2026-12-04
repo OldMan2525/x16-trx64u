@@ -161,6 +161,8 @@ int main()
         CHECK_EQ(r.ctrl(), X16_CTRL_RUN | X16_CTRL_SPEED);
         CHECK_EQ(r.call("x16.set_cpu", 1), OPE_OK);
         CHECK_EQ(r.ctrl(), X16_CTRL_RUN | X16_CTRL_SPEED | X16_CTRL_CPU);
+        CHECK_EQ(r.call("x16.set_speed", 2), OPE_OK);          // Fast: b7 only (b2 off)
+        CHECK_EQ(r.ctrl(), X16_CTRL_RUN | X16_CTRL_FAST | X16_CTRL_CPU);
         CHECK_EQ(r.call("x16.set_speed", 0), OPE_OK);
         CHECK_EQ(r.ctrl(), X16_CTRL_RUN | X16_CTRL_CPU);
         // High RAM (CTRL b6:5): 0 = 512K, 1 = 1MB, 2 = 2MB; keeps the other bits
