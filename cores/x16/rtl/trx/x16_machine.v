@@ -78,30 +78,23 @@ module x16_machine (
 
     // ---- clocks, CPU, bus
     wire cpu_ce, ym_ce, sd_hold;
-    // IEC safety: the X16 KERNAL's IEC routines are timed for 8 MHz. A transaction STARTS only when the X16 itself pulls a line (every KERNAL
-    // access begins with our ATN/CLK/DATA); while it lasts, a line pulled by us OR by a device (e.g. a drive holding CLK while it seeks) keeps it
-    // going; it ends 1 ms (25000 clk_m) after the whole bus is idle. Meanwhile a 20 MHz setting runs at 8 MHz; 8 and 10 MHz are not touched.
-    // (Board 2026-12-04: the virtual 1541 holds a line low after core start until it is switched off and on; with 'any line low' as the trigger
-    // the Fast setting then stayed at 8 MHz. A device line no longer starts a transaction by itself.)
-    wire iec_our = !iec_atn_o | !iec_clk_o | !iec_data_o;
-    wire iec_bus = !iec_clk_i | !iec_data_i;
-    // A device line may only extend a transaction for 2^26 clk_m (~2.7 s) after the X16's own last pull (covers spin-up and seeks); a device that
-    // holds a line indefinitely (board 2026-12-04: the virtual 1541 right after core start) can then cost at most ~2.7 s at 8 MHz, not the session.
+    // IEC safety: the X16 KERNAL's IEC routines are timed for 8 MHz, so a 20 MHz setting runs at 8 MHz while the bus is in use: while the X16
+    // pulls ATN (every KERNAL command starts with it) and for 2^26 clk_m (~2.7 s) after ANY change on any IEC line (ours or the bus as seen).
+    // Levels alone do not count: the KERNAL's ioinit does `jsr clklo` (x16-rom kernal/drivers/x16/x16.s), so the X16 holds its own CLK low
+    // while the bus is idle after boot, and a device may hold a line too (board 2026-12-04: both kept Fast at 8 MHz until the first access).
+    // A LOAD toggles the lines constantly; a seek or spin-up pauses for less than 2.7 s. 8 and 10 MHz settings are not touched.
+    wire [4:0] iec_v = {iec_atn_o, iec_clk_o, iec_data_o, iec_clk_i, iec_data_i};
+    reg  [4:0] iec_v_q = 5'h1F;
     reg  [25:0] iec_act_t = 26'd0;
-    wire iec_act = (iec_act_t != 26'd0);
-    wire iec_low = iec_our | (iec_act & iec_bus);
-    reg [14:0] iec_hold = 15'd0;
     always @(posedge clk) begin
-        if (rst) iec_hold <= 15'd0;
-        else if (iec_low) iec_hold <= 15'd25000;
-        else if (iec_hold != 15'd0) iec_hold <= iec_hold - 15'd1;
-    end
-    always @(posedge clk)
+        iec_v_q <= iec_v;
         if (rst) iec_act_t <= 26'd0;
-        else if (iec_our) iec_act_t <= {26{1'b1}};
-        else if (!iec_low && iec_hold == 15'd1) iec_act_t <= 26'd0;      // whole bus idle for 1 ms: transaction over
+        else if (iec_v != iec_v_q || !iec_atn_o) iec_act_t <= {26{1'b1}};
         else if (iec_act_t != 26'd0) iec_act_t <= iec_act_t - 26'd1;
-    wire iec_slow = iec_low | (iec_hold != 15'd0);
+    end
+    wire iec_low = !iec_atn_o;
+    wire iec_act = (iec_act_t != 26'd0);
+    wire iec_slow = iec_low | iec_act;
     wire [1:0] speed_eff = (speed[1] & iec_slow) ? 2'd0 : speed;
     x16_clk clkgen (.clk(clk), .reset(rst), .speed(speed_eff), .hold(hold | sd_hold), .cpu_ce(cpu_ce), .ym_ce(ym_ce));
     wire ce, we, cyc, sync, e_flag, irq_n, vpb_n;
