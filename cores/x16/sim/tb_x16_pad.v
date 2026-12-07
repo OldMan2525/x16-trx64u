@@ -18,11 +18,11 @@ module tb_x16_pad;
         end
     end endtask
     function [15:0] ser(input [15:0] p); // expected 16-bit serial word (first bit = MSB), active low
-        ser = ~{p[4],p[5],p[6],p[7],p[0],p[1],p[2],p[3],p[8],p[9],p[10],p[11],4'b0000};
+        ser = ~{p[4],p[5],p[6],p[7],p[0],p[1],p[2],p[3],p[8],p[9],p[10],p[11],4'b1111}; // ID bits read low
     endfunction
     task chk(input [15:0] a, input [15:0] b); reg [15:0] e1, e2; begin
         pad1 = a; pad2 = b; #1000; scan;
-        e1 = ser(a); e2 = ser(b); e1[3:0] = 4'hF; e2[3:0] = 4'hF;
+        e1 = ser(a); e2 = ser(b); // ID bits 0000 = standard pad, present
         if ({j1[0], j1[1]} !== e1 || j1[2] !== 8'hFF || {j2[0], j2[1]} !== e2 || j2[2] !== 8'hFF || j3[0] !== 8'hFF || j3[1] !== 8'hFF || j4[2] !== 8'hFF) begin
             errs = errs + 1; $display("FAIL pad1=%h got %h%h exp %h ; pad2=%h got %h%h exp %h", a, j1[0], j1[1], e1, b, j2[0], j2[1], e2);
         end
@@ -36,6 +36,8 @@ module tb_x16_pad;
         chk(16'h0408, 16'h0A22);
         // sanity: B pressed gives KERNAL byte0 bit7 = 0
         pad1 = 16'h0010; #1000; scan; if (j1[0][7] !== 1'b0) begin errs = errs + 1; $display("B bit"); end
+        // KERNAL presence rule (joystick.s): present unless (byte1 & 15) == 15
+        pad1 = 0; pad2 = 0; #1000; scan; if ((j1[1] & 8'h0F) == 8'h0F || (j2[1] & 8'h0F) == 8'h0F || (j3[1] & 8'h0F) != 8'h0F) begin errs = errs + 1; $display("presence"); end
         if (errs == 0) $display("PASS tb_x16_pad"); else $display("FAIL tb_x16_pad errs=%0d", errs);
         $finish;
     end
