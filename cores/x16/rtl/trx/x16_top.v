@@ -74,7 +74,7 @@ module x16_top #(
 );
     // ---------------------------------------------------------------- register block (cpu_clk)
     wire        m_reset, m_cpu_sel, m_hold, m_run; wire [1:0] m_speed; wire [1:0] m_ram_size;
-    wire [10:0] m_wbadd;
+    wire [13:0] m_wbadd;
     wire [15:0] m_pad1, m_pad2;
     wire m_ms_stb; wire [7:0] m_ms_dx, m_ms_dy; wire [2:0] m_ms_btn;
     wire        m_sd_present, sd_pend, sd_wr, sd_ack_tgl; wire [31:0] m_sd_sectors, sd_lba; wire [3:0] sd_seq, sd_ack_tag;

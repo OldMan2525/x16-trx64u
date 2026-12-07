@@ -20,7 +20,7 @@ x16_bus #(.NL(NLP), .L0_EN(L0P), .ZP_EN(ZPP)) bus (.clk(clk), .reset(reset), .ra
   .we(we), .cyc(cyc), .vpb_n(vpb_n), .io_addr(io_addr), .io_wdata(io_wdata), .io_wr(io_wr), .io_rd(io_rd),
   .via1_cs(via1_cs), .via2_cs(via2_cs), .vera_cs(vera_cs), .ym_cs(ym_cs),
   .via1_rdata(8'h00), .via2_rdata(8'h00), .vera_rdata(d0), .ym_rdata(8'h00),
-  .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_line(mem_line), .mem_ack(mem_ack), .inval(inval), .dev_cyc(dev_cyc));
+  .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_line(mem_line), .mem_ack(mem_ack), .inval(inval), .zw_req(1'b0), .zw_we(1'b0), .zw_addr(9'd0), .zw_wdata(8'd0), .zw_rdata(), .zw_ack(), .dev_cyc(dev_cyc));
 always @(posedge clk) begin
   if (io_rd & vera_cs & io_addr == 5'h03) begin d0 <= d0 + 1; nd0r = nd0r + 1; end
   if (io_wr & vera_cs & io_addr == 5'h03) nd0w = nd0w + 1;

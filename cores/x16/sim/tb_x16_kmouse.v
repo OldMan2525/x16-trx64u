@@ -18,7 +18,7 @@ module tb_x16_kmouse;
     task wr(input [11:0] a, input [7:0] v); begin @(posedge cpu); rg_a <= {5'd0, a}; rg_wd <= v; rg_we <= 1; @(posedge cpu); rg_we <= 0; repeat (4) @(posedge cpu); end endtask
     wire [15:0] dbg_addr; wire [31:0] dbg_dev, dbg_hit, dbg_miss;
     x16_machine m (.clk(clk), .reset(reset), .iec_clk_i(1'b1), .iec_data_i(1'b1), .rst_mem(1'b0), .run(run), .ram_size(2'd0), .cpu_sel(cpu_sel), .speed(speed), .hold(1'b0), .keys(64'd0),
-        .pad1(16'd0), .pad2(16'd0), .ms_stb(ms_stb), .ms_dx(ms_dx), .ms_dy(ms_dy), .ms_btn(ms_btn), .dma_req_tgl(1'b0), .dma_addr(16'd0), .dma_we(1'b0), .dma_wdata(8'd0), .dma_rom(1'b0), .wbadd(11'd0),
+        .pad1(16'd0), .pad2(16'd0), .ms_stb(ms_stb), .ms_dx(ms_dx), .ms_dy(ms_dy), .ms_btn(ms_btn), .dma_req_tgl(1'b0), .dma_addr(16'd0), .dma_we(1'b0), .dma_wdata(8'd0), .dma_rom(1'b0), .wbadd(14'd0),
         .dma_done_tgl(), .dma_rdata(), .s_req_tgl(s_req_tgl), .s_req_line(s_req_line), .s_done_tgl(s_done_tgl), .fill(fill),
         .sw_req_tgl(sw_req_tgl), .sw_req_addr(sw_req_addr), .sw_req_data(sw_req_data), .sw_done_tgl(sw_done_tgl),
         .sd_present(1'b0), .sd_sectors(32'd0), .sd_pend(sd_pend), .sd_wr(sd_wr), .sd_seq(sd_seq), .sd_lba(sd_lba), .sd_ack_tgl(1'b0), .sd_ack_tag(4'd0),
