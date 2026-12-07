@@ -16,7 +16,7 @@ x16_cpu cpu (.clk(clk), .ce(ce), .reset(reset), .cpu_sel(cpu_sel), .irq_n(1'b1),
 wire [4:0] io_addr; wire [7:0] io_wdata; wire io_wr, io_rd, via1_cs, via2_cs, vera_cs, ym_cs;
 reg [7:0] d0 = 0; integer nd0r = 0, nd0w = 0;
 wire [127:0] mem_line; wire inval; wire mem_req, mem_we, mem_ack; wire [23:0] mem_addr; wire [7:0] mem_wdata, mem_rdata; wire [31:0] dev_cyc;
-x16_bus #(.NL(NLP), .L0_EN(L0P), .ZP_EN(ZPP), .VPACE(VPP)) bus (.clk(clk), .reset(reset), .ram_size(2'd0), .cpu_ce_nco(cpu_ce_nco), .mem_ready(1'b1), .ce(ce), .addr(addr), .dout(dout), .din(din),
+x16_bus #(.NL(NLP), .L0_EN(L0P), .ZP_EN(ZPP)) bus (.clk(clk), .reset(reset), .vpace_en(VPP != 0), .ram_size(2'd0), .cpu_ce_nco(cpu_ce_nco), .mem_ready(1'b1), .ce(ce), .addr(addr), .dout(dout), .din(din),
   .we(we), .cyc(cyc), .vpb_n(vpb_n), .io_addr(io_addr), .io_wdata(io_wdata), .io_wr(io_wr), .io_rd(io_rd),
   .via1_cs(via1_cs), .via2_cs(via2_cs), .vera_cs(vera_cs), .ym_cs(ym_cs),
   .via1_rdata(8'h00), .via2_rdata(8'h00), .vera_rdata(d0), .ym_rdata(8'h00),
