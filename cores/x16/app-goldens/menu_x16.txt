@@ -6,6 +6,7 @@ area F1 Home
     media Program
     media SD
     media Drive A:
+    task Show frame stats
     fixed Save as config...
     fixed Load config...
   tab 0 Drive (a page)
@@ -25,6 +26,7 @@ area F5 X16
   tab 1 X16
     setting CPU = 65C02 | 65C816 (default 65C02, at next reset)
     setting Speed = 8 MHz | 10 MHz | Fast (~18 MHz) (default 8 MHz, live)
+    setting VERA pacing = Off | On (default Off, live)
     setting Pad map = Default | Custom (default Default, live)
     setting High RAM = 512K | 1MB | 2MB (default 512K, at next reset)
     setting Drive = Disabled | Enabled (default Enabled, live)

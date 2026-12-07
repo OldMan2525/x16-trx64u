@@ -97,12 +97,23 @@ static void write_ctrl(CoreCtx *c)
 // ---- settings ----------------------------------------------------------------------------------------------------------------
 static int op_cpu(CoreCtx *c, const OpArgs &a, OpOut &) { x16_state(c)->cpu = (uint8_t)a.i(0); write_ctrl(c); return OPE_OK; }
 static int op_speed(CoreCtx *c, const OpArgs &a, OpOut &) { x16_state(c)->speed = (uint8_t)a.i(0); write_ctrl(c); return OPE_OK; }
+static int op_vpace(CoreCtx *c, const OpArgs &a, OpOut &) { c->io->wr(X16_OPT, a.i(0) ? X16_OPT_VPACE : 0); return OPE_OK; }
+// "Show frame stats": the frame writer's overrun counter (x16_pixw: a line that was still on its way to the DDR2 when the next one was complete). A count that grows
+// while a program runs at 10 MHz / Fast means the picture lost lines (dashes, stray pixels) in the DDR2 path, not in VERA. The counter is 16 bit and wraps.
+static int op_stats(CoreCtx *c, const OpArgs &, OpOut &o)
+{
+    unsigned n = (unsigned)(c->io->rd(X16_FB_OVERRUNS) | c->io->rd(X16_FB_OVERRUNS + 1) << 8);
+    snprintf(o.msg, o.msglen, "Frame writer overruns: %u (16 bit counter, wraps at 65536; since the core was loaded). Pacing of VERA accesses: %s.",
+             n, (c->io->rd(X16_OPT) & X16_OPT_VPACE) ? "on" : "off");
+    return OPE_OK;
+}
 static int op_hiram(CoreCtx *c, const OpArgs &a, OpOut &) { x16_state(c)->hiram = (uint8_t)a.i(0); write_ctrl(c); return OPE_OK; }
 static const ArgSpec bit_arg[] = { ARG_INT("value", 0, 1) };
 static const char *const cpu_names[] = { "65C02", "65C816" };
 static const char *const speed_names[] = { "8 MHz", "10 MHz", "Fast (~18 MHz)" };   // Fast = 20 MHz clock enables; measured effective ~16.6 MHz (cores/x16/sim/run_perf.sh)
 static const ArgSpec speed_arg[] = { ARG_INT("value", 0, 2) };
 static const ArgSpec ram_arg[] = { ARG_INT("value", 0, 2) };
+static const char *const vpace_names[] = { "Off", "On" };
 static const char *const hiram_names[] = { "512K", "1MB", "2MB" };
 static const char *const padmap_names[] = { "Default", "Custom" };
 // The 1541 (the cbm1541 library's settings, cbm1541_desc.h) with one change: the Drive Bus ID defaults to 9 (index 1), because the X16's DOS keeps device 8 for the SD card.
@@ -110,6 +121,7 @@ static const char *const padmap_names[] = { "Default", "Custom" };
 static const Setting settings[] = {
     { "CPU",     cpu_names,    2, 0, WHEN_RESET, "x16.set_cpu" },
     { "Speed",   speed_names,  3, 0, WHEN_LIVE,  "x16.set_speed" },
+    { "VERA pacing", vpace_names, 2, 0, WHEN_LIVE, "x16.set_vpace" },
     { "Pad map", padmap_names, 2, 0, WHEN_LIVE,  "pad.set_map" },
     { "High RAM", hiram_names, 3, 0, WHEN_RESET, "x16.set_hiram" },
     { "Drive",           c1541_on_names,   2, 1, WHEN_LIVE, "drive.set_power",      0 },
@@ -629,9 +641,10 @@ static const OpBind sd0[] = { B_INT("unit", 0) };
 static const OpBind mnt_reset[] = { B_FILE("path") };
 static const OpBind mnt[] = { B_FILE("path"), B_INT("unit", 0) };
 
-static const Task tasks[5 + CBM1541_NTASKS] = {
+static const Task tasks[6 + CBM1541_NTASKS] = {
     { "Reset",              "machine.cold_reset",  0, 0, true },
     { "Reload ROMs, reset", "machine.reload_roms", 0, 0, true },
+    { "Show frame stats",   "x16.stats",           0, 0, false },
     { "Eject the SD image", "sectors.eject",       sd0, 1, false },
     { "Map buttons, pad 1", "menu.pad_map_1",      0, 0, false, 0, 0, false, 0, "input" },
     { "Map buttons, pad 2", "menu.pad_map_2",      0, 0, false, 0, 0, false, 0, "input" },
@@ -660,6 +673,8 @@ static void x16_register(OpRegistry &r)
     r.add_op("x16.put_rom", rom_arg, 1, op_put_rom);
     r.add_op("x16.set_cpu", bit_arg, 1, op_cpu);
     r.add_op("x16.set_speed", speed_arg, 1, op_speed);
+    r.add_op("x16.set_vpace", bit_arg, 1, op_vpace);
+    r.add_op("x16.stats", 0, 0, op_stats);
     r.add_op("x16.set_hiram", ram_arg, 1, op_hiram);
     r.add_op("x16.mount_reset", mount_args, 1, op_mount_reset);
     r.add_op("x16.service", 0, 0, op_service);
@@ -688,7 +703,7 @@ const CoreDesc x16_desc = {
     1,
     roms, 2,
     settings, X16_NSETTINGS,
-    tasks, 5 + CBM1541_NTASKS,
+    tasks, 6 + CBM1541_NTASKS,
     filetypes, 5 + CBM1541_NFILETYPES,
     media, 3,
     // 640 x 480 at scale 2 is 1280 x 960, centred on 1920 x 1080: x0 = 320, y0 = 60

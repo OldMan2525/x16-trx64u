@@ -17,6 +17,8 @@
 #define X16_CTRL_PAUSE  0x08
 #define X16_CTRL_RUN    0x10
 #define X16_CTRL_RAM_SHIFT 5
+#define X16_OPT         0x0A2           // b0 VERA pacing (1: every CPU access to VERA waits until 12 clk_m (a real 8 MHz X16's STA abs spacing) have passed since the previous one; 0 = off, default). Own register: CTRL has no free bit
+#define X16_OPT_VPACE   0x01
 #define X16_WBADD       0x0A4           // 14 bit window address: low byte, then bits 13:8 (write the high byte too). The BASIC block's offset (0..8191) + WBADD * 256 = the byte of the core's DDR2 area. ROM slot k of 8 KiB = WBADD k * 0x20; low RAM (cpu address a) = WBADD 0x800 + a / 256; banked RAM bank b = WBADD 0x1000 + b * 0x20; $0002-$01FF (zero page, stack) are served by the bus, not DDR2, through the same addresses
 #define X16_ADDR        0x0B0           // debug: CPU address sample; 0B4 DEV_CYC, 0B8 N_HIT, 0BC N_MISS (32 bit)
 #define X16_PAD1        0x0F4           // 16 bit, low byte first, the high byte commits (bit n = pad button n: Up Down Left Right B Y Select Start A X L R)
@@ -28,6 +30,7 @@
 // The frame writer (SNES convention: FB_LATEST b7 valid / b1:0 buffer, FRAME_SEQ, FB_BASE and FB_STRIDE 32 bit little endian, written by the app from the descriptor)
 #define X16_FB_LATEST   0x0C0
 #define X16_FRAME_SEQ   0x0C1
+#define X16_FB_OVERRUNS 0x0C2           // R 16 bit little endian: lines the frame writer could not hand to the DDR2 in time (counts to 65535, then wraps to 0; reset only by a core reload)
 #define X16_FB_BASE     0x0C4
 #define X16_FB_STRIDE   0x0C8
 
