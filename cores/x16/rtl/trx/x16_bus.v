@@ -15,7 +15,9 @@
 module x16_bus #(
   parameter integer NL = 4,         // L0 line buffers (1..4)
   parameter integer L0_EN = 1,      // 0: L0 off (every cacheable read goes to x16_cache; measurement only)
-  parameter integer ZP_EN = 1       // 0: $0002-$01FF are ordinary cached DDR2 RAM (measurement only)
+  parameter integer ZP_EN = 1,      // 0: $0002-$01FF are ordinary cached DDR2 RAM (measurement only)
+  parameter integer VPACE = 0       // >0: a CPU access to VERA ($9F20-$9F3F) waits until VPACE clk_m have passed since the previous one (board experiment, see PLAN.md
+                                    // "VERA access pacing"); 0 = off (the default: no VERA bug is known in simulation). 12 = the spacing of a real 8 MHz X16 (STA abs = 4 x 125 ns)
 ) (
   input  wire        clk,
   input  wire        reset,
@@ -106,7 +108,9 @@ wire wr_fast   = is_cmem & we & !mem_req & mem_ready;
 wire fast_ok   = nop_fast | is_zp | rd_fast | wr_fast;
 wire ce_f      = tick & !ce_r & !rd_flight & fast_ok;
 wire ce_m      = rd_flight & mem_ack;
-wire io_start  = tick & !ce_r & is_io;
+reg [4:0] vcnt = 5'd0;                               // VPACE only: clk_m left until the next VERA access may start
+wire vwait     = (VPACE != 0) & (addr[7:5] == 3'b001) & (vcnt != 5'd0);
+wire io_start  = tick & !ce_r & is_io & !vwait;
 wire mem_start = tick & !ce_r & !mem_req & is_cmem & !we & !l0_hit & mem_ready;
 wire wr_start  = ce_f & is_cmem & we;
 wire taken     = ce_f | io_start | mem_start;
@@ -130,11 +134,12 @@ integer wi;
 always @(posedge clk) begin
   if (ce_f & we & is_zp) zpm[addr[8:0]] <= dout;
   if (reset) begin
-    rsz <= ram_size; ramb <= 8'd0; romb <= 5'd0; romb_sh <= 5'd0; pend <= 1'b0; ce_r <= 1'b0; mem_req <= 1'b0; mem_isw <= 1'b0; dev_cyc <= 32'd0;
+    rsz <= ram_size; ramb <= 8'd0; romb <= 5'd0; romb_sh <= 5'd0; pend <= 1'b0; ce_r <= 1'b0; mem_req <= 1'b0; mem_isw <= 1'b0; dev_cyc <= 32'd0; vcnt <= 5'd0;
     l0v <= {NL{1'b0}}; l0rr <= 2'd0;
   end else begin
     if (cpu_ce_nco & pend & !taken) dev_cyc <= dev_cyc + 1'b1;
     ce_r <= io_start;
+    if (VPACE != 0) vcnt <= (io_start & (addr[7:5] == 3'b001)) ? VPACE[4:0] : (vcnt != 5'd0) ? vcnt - 5'd1 : vcnt;
     pend <= tick & !taken;
     if (mem_start) begin mem_req <= 1'b1; mem_isw <= 1'b0; end
     if (wr_start)  begin mem_req <= 1'b1; mem_isw <= 1'b1; wb_addr <= ma; wb_data <= dout; end
