@@ -13,7 +13,7 @@
 #define X16_CTRL_HOLD   0x01
 #define X16_CTRL_CPU    0x02
 #define X16_CTRL_SPEED  0x04
-#define X16_CTRL_FAST   0x80            // speed code {b7,b2} = 2: 20 MHz CPU clock enables (effective ~16 MHz on a BASIC-like mix)
+#define X16_CTRL_FAST   0x80            // speed code {b7,b2} = 2: 20 MHz CPU clock enables (effective ~18 MHz on a BASIC-like mix)
 #define X16_CTRL_PAUSE  0x08
 #define X16_CTRL_RUN    0x10
 #define X16_CTRL_RAM_SHIFT 5
