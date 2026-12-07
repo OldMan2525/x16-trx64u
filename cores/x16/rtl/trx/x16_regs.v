@@ -2,6 +2,7 @@
 // clk_m (m_*, 2-flop; multi-bit quasi-static values need two agreeing samples), status inputs (clk_m domain) are sampled the same way.
 //   000-003 ID      "X16_" (byte 0 = 'X')
 //   0A0 CTRL RW     b0 reset hold (1 after reset), b1 cpu_sel (0 = 65C02), b2 speed (0 = 8 MHz), b7:b2 -> speed code {b7,b2}: 0 = 8, 1 = 10, 2/3 = 20 MHz (experimental), b3 pause, b4 run (ROM loaded), b6:5 high RAM size (0 = 512K, 1 = 1M, 2/3 = 2M; applied at reset)
+//   0A2 OPT RW   b0 VERA pacing (1 = a CPU access to VERA $9F20-$9F3F waits until 12 clk_m have passed since the previous one; 0 = off, the default; x16_bus vpace_en)
 //   0A4-0A5 WBADD RW  14 bit window address (low byte, then bits 13:8 in the high byte): added to the window offset bits 15:8, so the BASIC block
 //                     (8 KiB at offset 0) lands at WBADD * 256 of the core DDR2 region: ROM 0, low RAM 0x080000 (WBADD 0x800 + cpu addr / 256; $0002-$01FF = zero page, served by x16_bus), banked RAM 0x100000 + bank * 8K (WBADD 0x1000 + bank * 0x20)
 //   0B0-0B1 ADDR R   CPU address bus (a sample);  0B4-0B7 DEV_CYC R;  0B8-0BB N_HIT R;  0BC-0BF N_MISS R   (32 bit, byte 0 first;
@@ -23,6 +24,7 @@ module x16_regs (
     output wire        ack,
     input  wire        clk_m,
     output wire        m_reset, m_cpu_sel, m_hold, m_run,
+    output wire        m_vpace,
     output wire [1:0]  m_speed,
     output wire [1:0]  m_ram_size,
     output wire [13:0] m_wbadd,
@@ -44,7 +46,7 @@ module x16_regs (
     wire [3:0] page = addr[15:12];
     wire [11:0] off = addr[11:0];
     wire sel = !addr[16] && page == 4'h0;
-    reg [7:0] ctrl = 8'h01;
+    reg [7:0] ctrl = 8'h01; reg opt = 1'b0;
     reg [13:0] wb = 14'd0;
     reg mnt = 1'b0; reg [31:0] szr = 32'd0;
     reg [15:0] p1 = 16'd0, p2 = 16'd0; reg [7:0] s1 = 8'd0, s2 = 8'd0;
@@ -55,6 +57,7 @@ module x16_regs (
             12'h0E1: begin msx <= msx_s; msy <= wdata; mtgl <= ~mtgl; end
             12'h0E2: mbt <= wdata[2:0];
             12'h0A0: ctrl <= wdata;
+            12'h0A2: opt <= wdata[0];
             12'h0A4: wb[7:0] <= wdata;
             12'h0A5: wb[13:8] <= wdata[5:0];
             12'h180: mnt <= wdata[0];
@@ -76,6 +79,9 @@ module x16_regs (
     // CTRL b3 reads back the PAUSED state in effect in the machine domain (app pause or host halt: the app's freeze waits for it): clk_m -> clk, 2 flops
     reg [1:0] hold_bk = 2'b00;
     always @(posedge clk) hold_bk <= {hold_bk[0], st_paused};
+    (* ASYNC_REG = "TRUE" *) reg [1:0] vp_s = 2'b00;       // OPT b0: 2 flops into clk_m
+    always @(posedge clk_m) vp_s <= {vp_s[0], opt};
+    assign m_vpace = vp_s[1];
     wire c_b7; wire c_b2;
     assign {c_b7, m_ram_size, m_run, m_hold, c_b2, m_cpu_sel, m_reset} = c_b;
     assign m_speed = {c_b7, c_b2};
@@ -123,6 +129,7 @@ module x16_regs (
                 12'h1A0: q <= {z_v[35:32], 1'b0, 1'b0, z_v[36], z_v[37]};
                 12'h1A4: q <= z_v[7:0]; 12'h1A5: q <= z_v[15:8]; 12'h1A6: q <= z_v[23:16]; 12'h1A7: q <= z_v[31:24];
                 12'h0A0: q <= {ctrl[7:4], hold_bk[1], ctrl[2:0]};
+                12'h0A2: q <= {7'd0, opt};
                 12'h0A4: q <= wb[7:0]; 12'h0A5: q <= {2'd0, wb[13:8]};
                 12'h0B0: begin snap[111:96] <= y_v[111:96]; q <= y_v[103:96]; end
                 12'h0B1: q <= v_addr[15:8];

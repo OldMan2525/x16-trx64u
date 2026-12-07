@@ -234,9 +234,16 @@ sequence (increment, ib write, fetch-ahead into DATA0/1) has not finished. **Res
   writes each line to the host's e_ DDR2 port with a 2-line buffer and counts `overruns` (FB_OVERRUNS, app regs 0C2-0C3); when the host's DDR2 arbitration lets the
   Fast CPU's c_ traffic delay e_ writes by more than ~1 line (32 us) lines are dropped / mixed, which looks like dashes anywhere in the picture. The bench cannot see
   this (separate DDR2 models, no host arbiter). Other candidates: DDR2 refresh/latency effects on the CPU path that the model's fixed random latency does not hit.
-- **Board test to do** (one build, mandelbr8 at 10 MHz and Fast): (1) read FB_OVERRUNS (0C2/0C3) before and after a mandelbr8 run at each speed: > 0 growing with speed
-  = frame-writer problem, not VERA. (2) Build with `x16_bus` parameter `VPACE = 12` (new, default 0 = off, no change to the shipped behaviour): every CPU access to
-  $9F20-$9F3F then waits until 12 clk_m (= a real 8 MHz X16's STA abs spacing) have passed since the previous one; only VERA accesses wait. If the strays vanish with
-  VPACE = 12 the VERA hypothesis is right after all (then find the failing spacing: try 8, 6, 5), if they stay it is not VERA. Cost of VPACE = 12 in simulation: VERA-heavy
-  program (the stress program, ~1 access per 25 clk) +0.4 % cycles at 8 MHz, +5.6 % at 10 MHz, +32 % at Fast; `run_perf.sh` BASIC-like loop 7.52 / 9.60 / 16.63 MHz
-  without, 7.52 / 9.60 / 16.61 with. Logic: a 5-bit down counter (1 FF set per VERA start, one extra term in `io_start`; nothing else in the ce path changes).
+- **Board test (one build tests both hypotheses, no rebuild)** (branches x16-vera-pace, x16-runprg). Run-time switches in the app (tab X16 / Home):
+  - Setting **VERA pacing: Off | On** (default Off, live) = register OPT 0A2 b0 (x16_regs.v; CTRL has no free bit) -> 2 flops into clk_m -> `x16_bus` `vpace_en`. On: every CPU
+    access to $9F20-$9F3F waits until 12 clk_m (a real 8 MHz X16's STA abs spacing) have passed since the previous one (5-bit down counter, reload 12 at each VERA start);
+    only VERA accesses wait. Off: identical to the release (`vcnt` never loads).
+  - Task **Show frame stats** (Home, next to Reset): notice "Frame writer overruns: N (16 bit counter, wraps at 65536; since the core was loaded). Pacing of VERA accesses: off|on."
+    N = FB_OVERRUNS (0C2-0C3) of x16_pixw: lines still on the way to the DDR2 when the next one was complete (dropped / mixed lines = dashes).
+  - Procedure: load mandelbr8; for speed in {10 MHz, Fast}: (1) Show frame stats, note N0; (2) pacing Off, run mandelbr8 until the strays show, Show frame stats (N1), look at the
+    picture; (3) pacing On (live, no reset), same run, Show frame stats (N2), look. Reading: N grows with speed and pacing On changes nothing -> frame writer / DDR2 contention
+    (not VERA; next: bigger line buffer / stall the CPU when `quiet` is low). N stays put and pacing On removes the strays -> VERA access spacing (then try the spacing:
+    `VPACE` parameter 8 / 6 / 5 in x16_bus and find the smallest that is clean). Neither -> the cause is elsewhere (CPU/bus under real DDR2 latency).
+  - Cost of pacing On in simulation: VERA-heavy stress program (~1 VERA access per 25 clk) +0.4 % cycles at 8 MHz, +5.6 % at 10 MHz, +32 % at Fast; `run_perf.sh` BASIC-like loop
+    7.52 / 9.60 / 16.63 MHz off, 7.52 / 9.60 / 16.61 on. Benches: `run_vstress.sh` passes at speeds 0-2 on both CPUs with pacing off and on (`PARAMS=-Ptb_x16_vstress.VPACE_P=1`);
+    tb_x16_regs covers OPT (default, cross, read back).

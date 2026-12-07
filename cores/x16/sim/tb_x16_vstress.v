@@ -7,7 +7,7 @@
 // plusargs: +rmw=1 (INC/ASL/DEC on DATA0: consecutive-cycle RMW, not valid on a real X16)  +cpu_sel=N  +speed=N (0 = 8, 1 = 10, 2 = fast)  +seed=N  +n=blocks  +verbose=1
 `timescale 1ns/1ps
 module tb_x16_vstress;
-parameter VPACE_P = 0;     // x16_bus VPACE (run_vstress.sh: PARAMS='-Ptb_x16_vstress.VPACE_P=12')
+parameter VPACE_P = 0;     // 1 = x16_bus vpace_en (run_vstress.sh: PARAMS='-Ptb_x16_vstress.VPACE_P=1'); pacing of 12 clk
 reg clk = 0, ui = 0; always #20 clk = ~clk; always #6.667 ui = ~ui;
 reg reset = 1, cpu_sel = 0; reg [1:0] speed = 0;
 integer k, seed = 1, nblk = 300, verbose = 0, rmw = 0, inram = 0, memops = 1, irqs = 1, vid = 1;
@@ -30,7 +30,7 @@ x16_cpu cpu (.clk(clk), .ce(ce), .reset(reset), .cpu_sel(cpu_sel), .irq_n(irq_n_
   .cyc(cyc), .sync(sync), .e_flag(e_flag), .vpb_n(vpb_n));
 wire [4:0] io_addr; wire [7:0] io_wdata, vera_rd; wire io_wr, io_rd, via1_cs, via2_cs, vera_cs, ym_cs;
 wire [127:0] mem_line; wire inval; wire mem_req, mem_we, mem_ack; wire [23:0] mem_addr; wire [7:0] mem_wdata, mem_rdata; wire [31:0] dev_cyc;
-x16_bus #(.VPACE(VPACE_P)) bus (.clk(clk), .reset(reset), .ram_size(2'd0), .cpu_ce_nco(cpu_ce_nco), .mem_ready(1'b1), .ce(ce), .addr(addr), .dout(dout), .din(din),
+x16_bus bus (.clk(clk), .reset(reset), .vpace_en(VPACE_P != 0), .ram_size(2'd0), .cpu_ce_nco(cpu_ce_nco), .mem_ready(1'b1), .ce(ce), .addr(addr), .dout(dout), .din(din),
   .we(we), .cyc(cyc), .vpb_n(vpb_n), .io_addr(io_addr), .io_wdata(io_wdata), .io_wr(io_wr), .io_rd(io_rd),
   .via1_cs(via1_cs), .via2_cs(via2_cs), .vera_cs(vera_cs), .ym_cs(ym_cs),
   .via1_rdata(8'h00), .via2_rdata(8'h00), .vera_rdata(vera_rd), .ym_rdata(8'h00),
