@@ -208,3 +208,35 @@ Menu: Library -> `.prg` / `.p00`: **Run PRG** (reset, wait for READY, place the 
   port in the real machine (the new combinational ack path: timing report at the next build, WNS was +0.079 ns on the 0.2.1 line).
 - **Not done / limits.** No banked-RAM or VRAM loading of files (the window could reach banked RAM, the job does not use it); Load PRG while a program runs is the user's business; the
   typed LOAD wait relies on VARTAB changing (a load of a file that leaves VARTAB as it was waits the full 240 s limit).
+
+## VERA access pacing (branch x16-vera-pace, 2026-12-07)
+Report: DDT's mandelbr8 (X16 build) draws cleanly at 8 MHz, but at 10 MHz and Fast (v0.2.1.1: real 10 / ~18 MHz, before ~5 MHz effective) stray pixels / dashes
+appear, also in the black border. Hypothesis: the CPU's VERA accesses now come closer together than on a real X16 (>= 3 CPU cycles = 375 ns) and VERA's internal
+sequence (increment, ib write, fetch-ahead into DATA0/1) has not finished. **Result: this could NOT be reproduced in simulation; no RTL fix was made.**
+- What VERA does after a CPU access (rtl/src/vera addr_data.v / vram_if.v, deterministic, clk_m): write of ADDR/DATA at clk M (`wr` strobe) -> address incremented and
+  `fetch_ahead` registered at M+1 -> ib write at M+1 (`ib_do_access`) -> ib fetch-ahead read at M+2 (if0 = highest priority on the VRAM port, never starved or
+  overwritten: a second access at M+2 or later only sets up the ib_* registers for M+3) -> DATA0/1 holds the new byte from M+4. So: VRAM writes are right at any
+  spacing >= 2 clk, a DATA read returns the right byte from spacing 3 on (a `rd` strobe at M+3 or earlier gets the previous prefetch), and the layer fetches
+  starve only when the CPU takes 2 of every 3 slots (picture corrupt at spacing 3, clean at 4). One latent oddity (`save_result_port_r <= fetch_ahead_port_r` takes the
+  port of the NEWEST access, so a read of the other port 1 clk after an access would save into the wrong DATA register) needs spacing 1: unreachable.
+- What the CPU + x16_bus can produce (measured by the bench, 65C02 and 65C816): strobe-to-strobe on DATA/ADDR >= 4 clk (write -> read), >= 5 (write -> write) at Fast;
+  only read-modify-write instructions on a VERA register (INC/ASL/DEC abs: R, R, W on consecutive cycles) give 2-3 clk, and a real X16 has the same.
+  So the access spacing at 10 MHz / Fast stays inside VERA's margin (spacing >= 4 clk).
+- Benches (all pass): `sim/run_vstress.sh` (tb_x16_vstress: real CPU + x16_clk/bus/cache/DDR2 model + vera_x16 at speeds 0/1/2 on both CPUs; seeded random program in
+  mandelbr8's style: long STA/STY DATA0 runs, STA ADDR_L/M/H then DATA0 at once, DATA0 reads, `STA DATA0; LDA ADDR_L; LDY DATA0; STA ADDR_L` (mandelbr8 l.2222),
+  ADDR readbacks, DCSEL/ADDRSEL switches, ADDR0 + ADDR1, palette/sprite-attribute area writes, RAM copy loops, (zp),Y, banked RAM, stack, JSR/RTS, ALU/RMW on RAM,
+  self-modifying code (+ram=1), random IRQs whose handler saves/restores CTRL and both ADDRs like the KERNAL, layers on so the renderers compete for VRAM. Checks:
+  every VERA register read and all 128 KB VRAM against an ideal VERA model fed by the CPU's own strobes, every RAM/banked-RAM/ROM read the CPU gets against a RAM
+  model, and one RAM + VRAM hash that must be identical at all 6 speed/CPU combinations); `sim/run_vgap.sh` (tb_vera_gap: spacing 2..8 clk direct drive, table above);
+  `sim/run_vvid.sh` (tb_vera_vid, ~100 s, not in run_all: picture intact while DATA0 is written non-stop, +g=3 fails, +g=4.. passes). run_vstress/run_vgap are in run_all.sh.
+  Also run over seeds 1-6, +ram=0/1, +cpu_sel=0/1, speeds 1/2 with no failure (80 runs).
+- Not VERA, candidates for the board symptom ("also in the black border" cannot come from wrong VRAM writes; it points at the display path): the frame writer x16_pixw
+  writes each line to the host's e_ DDR2 port with a 2-line buffer and counts `overruns` (FB_OVERRUNS, app regs 0C2-0C3); when the host's DDR2 arbitration lets the
+  Fast CPU's c_ traffic delay e_ writes by more than ~1 line (32 us) lines are dropped / mixed, which looks like dashes anywhere in the picture. The bench cannot see
+  this (separate DDR2 models, no host arbiter). Other candidates: DDR2 refresh/latency effects on the CPU path that the model's fixed random latency does not hit.
+- **Board test to do** (one build, mandelbr8 at 10 MHz and Fast): (1) read FB_OVERRUNS (0C2/0C3) before and after a mandelbr8 run at each speed: > 0 growing with speed
+  = frame-writer problem, not VERA. (2) Build with `x16_bus` parameter `VPACE = 12` (new, default 0 = off, no change to the shipped behaviour): every CPU access to
+  $9F20-$9F3F then waits until 12 clk_m (= a real 8 MHz X16's STA abs spacing) have passed since the previous one; only VERA accesses wait. If the strays vanish with
+  VPACE = 12 the VERA hypothesis is right after all (then find the failing spacing: try 8, 6, 5), if they stay it is not VERA. Cost of VPACE = 12 in simulation: VERA-heavy
+  program (the stress program, ~1 access per 25 clk) +0.4 % cycles at 8 MHz, +5.6 % at 10 MHz, +32 % at Fast; `run_perf.sh` BASIC-like loop 7.52 / 9.60 / 16.63 MHz
+  without, 7.52 / 9.60 / 16.61 with. Logic: a 5-bit down counter (1 FF set per VERA start, one extra term in `io_start`; nothing else in the ce path changes).
