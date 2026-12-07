@@ -97,7 +97,7 @@ def run_sh(t):
     t = "\n".join(out)
     return once(t, "run.sh", "run x16 test_x16.cc", "run c64scpu test_c64scpu.cc $C64SCPU\n",
                 "# the Commander X16 descriptor: the ROM through the 8 KiB slots and read back, the CTRL bits, the pad map\n"
-                "X16=\"x16.cc $BASEL $DRV\"\n"
+                "X16=\"x16.cc cbm_prg.cc $BASEL $DRV\"\n"
                 "run x16 test_x16.cc $X16\n"
                 "control x16_verify x16.cc 's/if (memcmp(back, p + k \\* X16_SLOT_BYTES, X16_SLOT_BYTES)) {/if (false) {/' test_x16.cc $X16\n"
                 "control x16_slot x16.cc 's/uint32_t wb = slot \\* X16_SLOT_WB;/uint32_t wb = slot;/' test_x16.cc $X16\n"

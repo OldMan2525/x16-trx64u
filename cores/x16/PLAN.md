@@ -174,3 +174,37 @@ Parallel S batches: {2, 3, 6} then {4, 7, 8} then {5, 11-draft}.
 - gen_mono.py: mono/host is the hand-kept 0.2.1 copy, so it is left alone unless --host is given (before, --check failed on host/top.v).
 - App (coreapp/cores/x16.cc): caps iec + drive_a, optional 1541 ROM, the library's settings (Drive On/Off = DR_POWER: drive_l2 releases CLK/DATA when off, so real drives work alone; Drive Bus ID default 9, 8..11; Extra RAM; swap delay; LED), tasks, media Drive A, .d64/.g64/.rom actions, cbm1541_service in x16.service. Run Disk / Mount & Run need a type_op: x16.type_script only reports that typing is not available yet (T206 test_desc demands one).
 - Cost estimate (no synthesis here): +1 RAMB18 (floppy_param_mem; the drive's RAM/ROM/GCR tracks are in the DDR2, drive_mem's 32-line cache is LUT RAM), about +2,000 LUT, +1,400 FF. Check with synth_check_drive.tcl before the flat build.
+
+## Run PRG (issue #7, branch x16-runprg)
+Menu: Library -> `.prg` / `.p00`: **Run PRG** (reset, wait for READY, place the program, type `RUN` or `SYS <addr>`) and **Load PRG (no reset, no start)**; `run_op = x16.run_prg`
+(Mount & Run of a PRG inside a .d64 reads the file from the image and uses it); `type_op = x16.type_script` is real now (Run Disk / Mount & Run: the library's text
+`LOAD"*",<id>,1` / `RUN` typed after READY). A "Program" media row shows the last program.
+- **Gateware (minimal).** `WBADD` (0A4/0A5) is 14 bit (was 11): the window address `WBADD * 256 + offset` now reaches the whole 4 MiB below the frame buffer, so the same
+  window that loads the ROM reaches low RAM (`0x080000 + cpu addr`: WBADD 0x800 + a/256) and banked RAM (`0x100000 + bank * 8 KiB`: WBADD 0x1000 + bank * 0x20, up to bank 255).
+  Those go through `x16_cache` (window writes update the line and pulse `inval`, which clears the bus's L0 line buffers), so the CPU sees them at once, machine running or held.
+  Zero page and stack ($0002-$01FF) are not in DDR2 on this line (`zpm` in `x16_bus`): `x16_win` sends a window access whose sum lies in 0x080002-0x0801FF to a new `z_*` port
+  (same req/ack protocol), `x16_bus` serves it: ack in the first clock the CPU does not write zero page itself (the write takes the single zpm write port then), read data from
+  a second copy of the array (`zpm2`, same writes) so the CPU's read port is never disturbed. All in clk_m (the window already is); nothing new crosses a clock. Stock behaviour with
+  the window unused is unchanged (benches). `x16_top` ports unchanged, so `layer2_x16.v` / `gen_mono.py` need no regeneration. Cost: one more 512 x 8 distributed RAM (~64 LUT).
+- **App (x16.cc).** Own small job, not `cbm_run`: its READY test reads a C64 screen or keyboard buffer, which the X16 has neither in reach (VERA's screen is not readable). Reuses
+  `cbm_prg_relink` and `cbm_key_for` (library, 0.2.0 = 0.2.1 identical) and `CoreIo::matrix_keys` (the T206 method of c64scpu). BASIC file = load address $0801: relinked to TXTTAB
+  (zero page $DF, through the window's zp port; $0801 if it reads implausible), VARTAB/ARYTAB/STREND ($03E1/3/5, x16-rom `basic/declare.s`, `.assert VARTAB = $03E1`) set behind it,
+  `RUN` typed. Other files go to their header address (>= $0400, end <= $9EFF) and get `SYS<decimal>`. Larger / banked-RAM files are refused before the machine is touched.
+  Placement is read back and compared. WBADD is put back to 0 afterwards.
+- **READY (documented choice).** Not detectable from the screen. After a reset: at least 2.0 s of machine run time (menu gaps not counted), then TXTTAB (zp) plausible and VARTAB != 0 (BASIC's
+  cold start ran), then 1.2 s more (the KERNAL's attempt to load AUTOBOOT.X16 from the SD card), then place + type. No READY within 12 s more: the job is dropped with a notice, nothing is typed.
+- **Typing.** Key down 80 ms, up 80 ms (KERNAL scans at 60 Hz), L SHIFT 50 ms ahead of a shifted key; `|` separators of the library's pieces dropped (the X16 keyboard buffer is not the limit
+  here). A line that starts with `LOAD` waits for BASIC's VARTAB to move (BASIC sets it when the load ends, `basic/code26.s` cld65/cld70), at most 240 s, then 0.6 s, before the next line
+  (`RUN`); other lines wait 0.6 s. Device number = what the host gives (Drive Bus ID, default 9: the 1541; 8 is the SD card).
+- **Tested in the workspace (no board, no ROM).** iverilog: new `sim/tb_x16_wram.v` (`run_wram.sh`, part of `run_all.sh`): real cpu + clk + bus + win + cache + ddrx + DDR2 model, the program is loaded
+  into ROM through the window and the CPU runs it; the app writes low RAM / zero page / banked RAM (bank 0, 3, 63, 255 with 2 MB) while it loops, the CPU echoes what it read, the app reads
+  the echo back through the window; random zp/low RAM writes read back; the CPU's own zp counter keeps counting under app zp traffic; zero page never reaches DDR2; ROM window still works
+  running. Passes for 65C02 and 65C816, speed 0 and 2; negative controls: without the `inval` handling and without the app's zpm write the bench FAILS. All other benches in `run_all.sh`
+  stay green (regs bench extended to 14 bit). App: `tests/coreapp` x16 group (test_x16: model of the window with 4 MiB, key log decoded back to text: Run PRG BASIC with relink to a
+  different TXTTAB and pointers, SYS for machine code, no key before READY, READY never reached, refusals, Load PRG, typed LOAD/RUN with the VARTAB wait) and `desc_check`/golden (`menu_x16.txt` regenerated).
+- **Must be tested on the board.** (1) READY timing: the 2.0 + 1.2 s margins (SD present / absent, 1541 on, Fast speed); (2) that a BASIC PRG placed through the window runs
+  (RUN finds it: zp TXTTAB at $DF is right for this ROM, the log line `TXTTAB reads $...` shows a fallback if not) and an ML PRG via SYS; (3) the typed keys arrive intact (shifted `"`, `*`, `,`
+  and digits through x16_keys; if a character drops, lengthen `X16_KEY_HOLD_MS` / `GAP`); (4) Run Disk / Mount & Run with the 1541 on device 9 (LOAD waits for VARTAB); (5) the zero-page window
+  port in the real machine (the new combinational ack path: timing report at the next build, WNS was +0.079 ns on the 0.2.1 line).
+- **Not done / limits.** No banked-RAM or VRAM loading of files (the window could reach banked RAM, the job does not use it); Load PRG while a program runs is the user's business; the
+  typed LOAD wait relies on VARTAB changing (a load of a file that leaves VARTAB as it was waits the full 240 s limit).

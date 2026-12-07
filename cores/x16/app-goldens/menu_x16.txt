@@ -3,6 +3,7 @@ area F1 Home
   tab 1 Home
     task Reset (closes the menu)
     task Reload ROMs, reset (closes the menu)
+    media Program
     media SD
     media Drive A:
     fixed Save as config...
@@ -11,6 +12,8 @@ area F1 Home
 area F3 Library
   tab 1 Browse
     browser Browse
+      filetype .prg: Run PRG | Load PRG (no reset, no start)
+      filetype .p00: Run PRG | Load PRG (no reset, no start)
       filetype .img: Mount SD image and reset | Mount SD image
       filetype .bin: Mount SD image and reset | Mount SD image
       filetype .sdcard: Mount SD image and reset | Mount SD image
