@@ -84,6 +84,7 @@ endtask
 reg [7:0] cnt0, cnt1, bk;
 initial begin
   repeat (10) @(posedge clk); rst <= 0; repeat (10) @(posedge clk);
+  $display("cpu_sel=%0d speed=%0d", cpu_sel, speed);
   // 1. the ROM load through the window (reset still held): program at $C000, reset vector
   begin : prog
     reg [7:0] p [0:39]; integer len;
