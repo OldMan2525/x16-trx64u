@@ -45,6 +45,14 @@ module x16_bus #(
   input  wire [127:0] mem_line,    // the 16 byte line of the read being acknowledged (valid with mem_ack)
   input  wire        mem_ack,
   input  wire        inval,        // pulse: someone else wrote memory (window): drop all L0 lines
+  // app window access to zero page + stack RAM (x16_win z_*): req level, ack in the same clock (combinational) the first clock the CPU does not write
+  // zero page itself; the write takes the zpm write port then, the read data is the current byte (own read copy, never disturbs the CPU's read)
+  input  wire        zw_req,
+  input  wire        zw_we,
+  input  wire [8:0]  zw_addr,
+  input  wire [7:0]  zw_wdata,
+  output wire [7:0]  zw_rdata,
+  output wire        zw_ack,
   output reg  [31:0] dev_cyc
 );
 reg [7:0] ramb = 8'd0;
@@ -79,6 +87,12 @@ assign mem_addr = mem_isw ? wb_addr : ma;
 integer zi;
 initial for (zi = 0; zi < 512; zi = zi + 1) zpm[zi] = 8'd0;
 wire [7:0] zp_q = zpm[addr[8:0]];
+(* ram_style = "distributed" *) reg [7:0] zpm2 [0:511];     // second read copy for the app window (same writes)
+initial for (zi = 0; zi < 512; zi = zi + 1) zpm2[zi] = 8'd0;
+wire cpu_zw;                                              // the CPU writes zero page in this clock (assigned below, after ce_f)
+assign zw_ack = zw_req & (ZP_EN == 0 || !cpu_zw);          // ZP_EN = 0 (measurement only): acked and ignored
+assign zw_rdata = zpm2[zw_addr];
+wire app_zw = zw_ack & zw_we & (ZP_EN != 0);
 
 // ---- L0 line buffers
 reg [NL-1:0]     l0v = {NL{1'b0}};
@@ -105,6 +119,7 @@ wire rd_fast   = is_cmem & !we & l0_hit & mem_ready;
 wire wr_fast   = is_cmem & we & !mem_req & mem_ready;
 wire fast_ok   = nop_fast | is_zp | rd_fast | wr_fast;
 wire ce_f      = tick & !ce_r & !rd_flight & fast_ok;
+assign cpu_zw  = ce_f & we & is_zp;
 wire ce_m      = rd_flight & mem_ack;
 wire io_start  = tick & !ce_r & is_io;
 wire mem_start = tick & !ce_r & !mem_req & is_cmem & !we & !l0_hit & mem_ready;
@@ -128,7 +143,8 @@ assign din = a_reg ? (addr[0] ? {3'b000, romb_sh} : ramb) :
 
 integer wi;
 always @(posedge clk) begin
-  if (ce_f & we & is_zp) zpm[addr[8:0]] <= dout;
+  if (cpu_zw) begin zpm[addr[8:0]] <= dout; zpm2[addr[8:0]] <= dout; end
+  else if (app_zw) begin zpm[zw_addr] <= zw_wdata; zpm2[zw_addr] <= zw_wdata; end
   if (reset) begin
     rsz <= ram_size; ramb <= 8'd0; romb <= 5'd0; romb_sh <= 5'd0; pend <= 1'b0; ce_r <= 1'b0; mem_req <= 1'b0; mem_isw <= 1'b0; dev_cyc <= 32'd0;
     l0v <= {NL{1'b0}}; l0rr <= 2'd0;

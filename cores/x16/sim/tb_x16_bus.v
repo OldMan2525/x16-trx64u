@@ -15,7 +15,7 @@ x16_bus bus (.clk(clk), .reset(reset), .ram_size(rsz), .cpu_ce_nco(cpu_ce_nco), 
   .we(we), .cyc(cyc), .vpb_n(vpb_n), .io_addr(io_addr), .io_wdata(io_wdata), .io_wr(io_wr), .io_rd(io_rd),
   .via1_cs(via1_cs), .via2_cs(via2_cs), .vera_cs(vera_cs), .ym_cs(ym_cs),
   .via1_rdata(8'h00), .via2_rdata(8'h00), .vera_rdata(dev), .ym_rdata(8'h00),
-  .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_line(ln_r), .inval(1'b0), .mem_ack(mem_ack),
+  .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_line(ln_r), .inval(1'b0), .zw_req(1'b0), .zw_we(1'b0), .zw_addr(9'd0), .zw_wdata(8'd0), .zw_rdata(), .zw_ack(), .mem_ack(mem_ack),
   .dev_cyc(dev_cyc));
 
 // memory model

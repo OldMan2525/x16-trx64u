@@ -26,7 +26,7 @@ module x16_machine (
     input  wire         dma_we,
     input  wire [7:0]   dma_wdata,
     input  wire         dma_rom,
-    input  wire [10:0]  wbadd,
+    input  wire [13:0]  wbadd,
     output wire         dma_done_tgl,
     output wire [7:0]   dma_rdata,
     // cache DDR2 side (to x16_ddrx)
@@ -103,12 +103,14 @@ module x16_machine (
         .din(cpu_din), .we(we), .cyc(cyc), .sync(sync), .e_flag(e_flag), .vpb_n(vpb_n));
     wire [4:0] io_addr; wire [7:0] io_wdata; wire io_wr, io_rd, via1_cs, via2_cs, vera_cs, ym_cs;
     wire [7:0] via1_rd, via2_rd, vera_rd, ym_rd;
+    wire z_req, z_we, z_ack; wire [8:0] z_addr; wire [7:0] z_wdata, z_rdata;      // the app window's zero-page port (x16_win -> x16_bus)
     wire mem_req, mem_we, mem_ack, mem_inval; wire [23:0] mem_addr; wire [7:0] mem_wdata, mem_rdata; wire [127:0] mem_line;
     x16_bus bus (.clk(clk), .reset(rst), .cpu_ce_nco(cpu_ce), .mem_ready(run), .ram_size(ram_size), .ce(ce), .addr(addr), .dout(cpu_dout), .din(cpu_din),
         .we(we), .cyc(cyc), .vpb_n(vpb_n), .io_addr(io_addr), .io_wdata(io_wdata), .io_wr(io_wr), .io_rd(io_rd),
         .via1_cs(via1_cs), .via2_cs(via2_cs), .vera_cs(vera_cs), .ym_cs(ym_cs),
         .via1_rdata(via1_rd), .via2_rdata(via2_rd), .vera_rdata(vera_rd), .ym_rdata(ym_rd),
         .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_line(mem_line), .mem_ack(mem_ack), .inval(mem_inval),
+        .zw_req(z_req), .zw_we(z_we), .zw_addr(z_addr), .zw_wdata(z_wdata), .zw_rdata(z_rdata), .zw_ack(z_ack),
         .dev_cyc(dbg_dev_cyc));
     assign dbg_addr = addr;
 
@@ -116,7 +118,8 @@ module x16_machine (
     wire w_req, w_we, w_ack; wire [23:0] w_addr; wire [7:0] w_wdata, w_rdata;
     x16_win win (.clk(clk), .rst(rst_mem), .dma_req_tgl(dma_req_tgl), .dma_addr(dma_addr), .dma_we(dma_we), .dma_wdata(dma_wdata),
         .dma_rom(dma_rom), .wbadd(wbadd), .dma_done_tgl(dma_done_tgl), .dma_rdata(dma_rdata),
-        .w_req(w_req), .w_we(w_we), .w_addr(w_addr), .w_wdata(w_wdata), .w_rdata(w_rdata), .w_ack(w_ack));
+        .w_req(w_req), .w_we(w_we), .w_addr(w_addr), .w_wdata(w_wdata), .w_rdata(w_rdata), .w_ack(w_ack),
+        .z_req(z_req), .z_addr(z_addr), .z_we(z_we), .z_wdata(z_wdata), .z_rdata(z_rdata), .z_ack(z_ack));
     x16_cache cache (.clk(clk), .rst(rst_mem), .flush(1'b0), .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata),
         .mem_rdata(mem_rdata), .mem_line(mem_line), .mem_ack(mem_ack), .inval(mem_inval), .w_req(w_req), .w_we(w_we), .w_addr(w_addr), .w_wdata(w_wdata), .w_rdata(w_rdata), .w_ack(w_ack),
         .s_req_tgl(s_req_tgl), .s_req_line(s_req_line), .s_done_tgl(s_done_tgl), .fill(fill),

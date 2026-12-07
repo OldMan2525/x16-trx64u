@@ -10,12 +10,12 @@ module tb_x16_mem;
     reg mem_req = 0, mem_we = 0; reg [23:0] mem_addr = 0; reg [7:0] mem_wdata = 0;
     wire [7:0] mem_rdata; wire mem_ack;
     // window
-    reg dma_req_tgl = 0, dma_we = 0, dma_rom = 0; reg [15:0] dma_addr = 0; reg [7:0] dma_wdata = 0; reg [10:0] wbadd = 0;
+    reg dma_req_tgl = 0, dma_we = 0, dma_rom = 0; reg [15:0] dma_addr = 0; reg [7:0] dma_wdata = 0; reg [13:0] wbadd = 0;
     wire dma_done_tgl; wire [7:0] dma_rdata;
     wire w_req, w_we, w_ack; wire [23:0] w_addr; wire [7:0] w_wdata, w_rdata;
     x16_win win (.clk(clk), .rst(rst), .dma_req_tgl(dma_req_tgl), .dma_addr(dma_addr), .dma_we(dma_we), .dma_wdata(dma_wdata),
         .dma_rom(dma_rom), .wbadd(wbadd), .dma_done_tgl(dma_done_tgl), .dma_rdata(dma_rdata),
-        .w_req(w_req), .w_we(w_we), .w_addr(w_addr), .w_wdata(w_wdata), .w_rdata(w_rdata), .w_ack(w_ack));
+        .w_req(w_req), .w_we(w_we), .w_addr(w_addr), .w_wdata(w_wdata), .w_rdata(w_rdata), .w_ack(w_ack), .z_req(), .z_addr(), .z_we(), .z_wdata(), .z_rdata(8'd0), .z_ack(1'b0));
     wire s_req_tgl, s_done_tgl, sw_req_tgl, sw_done_tgl; wire [19:0] s_req_line; wire [127:0] fill;
     wire [23:0] sw_req_addr; wire [7:0] sw_req_data; wire [31:0] n_hit, n_miss;
     x16_cache dut (.clk(clk), .rst(rst), .flush(1'b0), .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata),
@@ -65,7 +65,7 @@ module tb_x16_mem;
         end
         $display("window load/readback done, errs=%0d hit=%0d miss=%0d", errs, n_hit, n_miss);
         // wbadd 11 bit: slot 63 lands at 0x7E000 (512K - 8K)
-        wbadd = 11'h7E0; app_xfer(1, 13'h1FFF, 8'hA7, q); ref_m[24'h7FFFF] = 8'hA7; app_xfer(0, 13'h1FFF, 0, q); if (q !== 8'hA7) begin errs = errs + 1; $display("slot63 bad"); end
+        wbadd = 14'h07E0; app_xfer(1, 13'h1FFF, 8'hA7, q); ref_m[24'h7FFFF] = 8'hA7; app_xfer(0, 13'h1FFF, 0, q); if (q !== 8'hA7) begin errs = errs + 1; $display("slot63 bad"); end
         // 2. CPU random reads of the pattern
         for (i = 0; i < 6000; i = i + 1) begin a = {$random(seed)} % 65536; cpu(0, a, 0, q, n); if (q !== pat(a)) begin errs = errs + 1; if (errs < 8) $display("cpu rd bad %h got %h", a, q); end end
         // 3. timing: sequential reads over fresh lines: 1 miss + 15 hits per line
