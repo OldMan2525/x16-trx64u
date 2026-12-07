@@ -24,7 +24,7 @@
 
 struct X16State {
     uint8_t cpu;            // 0 = 65C02, 1 = 65C816
-    uint8_t speed;          // 0 = 8 MHz, 1 = 10 MHz, 2 = Fast (20 MHz enables, ~16 MHz effective)
+    uint8_t speed;          // 0 = 8 MHz, 1 = 10 MHz, 2 = Fast (20 MHz enables, ~18 MHz effective)
     uint8_t hiram;          // 0 = 512K, 1 = 1MB, 2 = 2MB banked RAM (CTRL b6:5, applied at the core's reset)
     bool hold;              // the reset is held
     bool run;               // the ROM is in the core
