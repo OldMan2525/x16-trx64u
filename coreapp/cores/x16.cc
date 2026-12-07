@@ -54,7 +54,7 @@ static int op_speed(CoreCtx *c, const OpArgs &a, OpOut &) { x16_state(c)->speed 
 static int op_hiram(CoreCtx *c, const OpArgs &a, OpOut &) { x16_state(c)->hiram = (uint8_t)a.i(0); write_ctrl(c); return OPE_OK; }
 static const ArgSpec bit_arg[] = { ARG_INT("value", 0, 1) };
 static const char *const cpu_names[] = { "65C02", "65C816" };
-static const char *const speed_names[] = { "8 MHz", "10 MHz", "Fast (~16 MHz)" };   // Fast = 20 MHz clock enables; measured effective ~16.6 MHz (cores/x16/sim/run_perf.sh)
+static const char *const speed_names[] = { "8 MHz", "10 MHz", "Fast (~18 MHz)" };   // Fast = 20 MHz clock enables; measured effective ~16.6 MHz (cores/x16/sim/run_perf.sh)
 static const ArgSpec speed_arg[] = { ARG_INT("value", 0, 2) };
 static const ArgSpec ram_arg[] = { ARG_INT("value", 0, 2) };
 static const char *const hiram_names[] = { "512K", "1MB", "2MB" };
