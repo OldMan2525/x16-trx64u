@@ -33,7 +33,8 @@ Core tag `vX.Y.Z` is built and tested against TRX64U-MultiCore host `X.Y.Z`.
 | v0.2.0 | 0.2.0 |
 | v0.2.1 | 0.2.1 (update the host first: install the host `.txu` and copy its `.u2a` apps to `/cores/apps/`) |
 
-A core built for host 0.2.1 runs only on host 0.2.1.
+A core built for host 0.2.1 runs only on host 0.2.1 or higher. If you recently upgraded the host app to 0.3.0, use the 0.2.1 core until I
+release a 0.3.0 build. It will work fine, it just won't have analog NTSC/PAL video out, requiring an HDMI display.
 
 New in v0.2.1: the IEC serial bus is wired to the C64U's IEC port (a real 1541 was tested; the drive must be device 9 or higher), and a USB mouse (3 buttons) works. RUN/STOP is Pause/Break.
 
