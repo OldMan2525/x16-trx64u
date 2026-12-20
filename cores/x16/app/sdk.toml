@@ -1,0 +1,67 @@
+# TOML B of the Commander X16's app (the layout of cores/vc20/app/sdk.toml and cores/cpm/app/sdk.toml, TRX64U-MultiCore v0.3.5): what its own app is linked from. The app is built from the SDK package alone
+# (tools/sdk_core_app.sh, ci/trxapps.sh); nothing else is in its link: the base's archives, the sources the base compiles for the core, the libraries named below and the blocks its TOML A names. The base's
+# own tools read the same file: tools/app_build.py (the link), tools/libtab.py (the library table), tools/cor_pack.py --sizes (the heap figures) and tools/core_toml.py (the switch desc_record).
+[app]
+name = "x16"
+desc_record = true
+desc = "x16_desc"
+# TOML A: the core's own (gateware.toml) and the blocks of the host's TOML A (gateware/host.toml: a large core on the host's pieces) that the shared drivers (hw.cc) name: the host's mode register (cart_regs), the five
+# ICAP blocks of the loader, the partition block, the IEC block (the 1541 library's probe) and audio_master. The drive window is the core's own block drive_a (gateware.toml).
+toml_a = "gateware.toml"
+base_toml_a = "host.toml"
+base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "partition", "iec_status", "audio_master"]
+
+# The core's own code: its descriptor and hooks (init, release, the ROM and RAM window, Run PRG / Load PRG and the typed script, the SD card's sector mailbox, the settings). hk_defaults.h is a copy of the shared app's.
+# The tests of the library by the step of the matrix (units of tests/coreapp/run.sh, built as this app: x16app, the group x16): unit = the descriptor against a model of the register block and the ROM window (x16),
+# service = the record compiled from desc.toml against the descriptor (x16_descgen), ui = the descriptor checks with the golden menu, the default hotkey map, every key of the menu and its declaration over the API.
+[[library]]
+name = "x16"
+sources = ["x16.cc"]
+headers = ["x16_regs.h", "hk_defaults.h"]
+needs = ["cbm1541", "cbmprg", "pad", "mouse"]
+tests = { unit = ["x16"], service = ["x16_descgen"], ui = ["x16_desc", "x16_hotkeys", "x16_keywalk", "x16_uicover"] }
+
+# The 1541 drive A on the IEC bus (drive_l2): the shared library, the same sources as the VIC-20's app links
+[[library]]
+name = "cbm1541"
+sources = ["cbm1541.cc", "d1541_drive.cc", "d1541_gcr.cc", "d1541_wd.cc", "cbm1541_exports.cc"]
+headers = ["cbm1541.h", "cbm1541_desc.h", "cbm1541_api.h", "d1541_drive.h", "d1541_gcr.h", "d1541_wd.h"]
+bind = "cbm1541_bind"
+exports = [{ name = "cbm1541", major = 1, table = "cbm1541_table" }]
+register_ops = "cbm1541_register"
+capability = "drive_a"
+needs = ["newfile"]
+
+# Run PRG / the typed script use the CBM key table and the BASIC relinker
+[[library]]
+name = "cbmprg"
+sources = ["cbm_prg.cc", "cbmprg_exports.cc"]
+headers = ["cbm_prg.h", "cbmprg_api.h"]
+bind = "cbmprg_bind"
+exports = [{ name = "cbmprg", major = 1, table = "cbmprg_table" }]
+
+# the drive library makes its blank disks with the shared rule of a new file's folder and name
+[[library]]
+name = "newfile"
+sources = ["newfile.cc"]
+headers = ["newfile.h"]
+
+
+# The USB pads (the descriptor's pad spec, caps "pad")
+[[library]]
+name = "pad"
+sources = ["pad.cc", "hidpad.cc", "pad_ops.cc", "padwiz.cc", "xinput.cc", "usb_xinput.cc", "pad_exports.cc", "pad_board.cc"]
+headers = ["pad.h", "hidpad.h", "xinput.h", "usb_xinput.h", "pad_api.h"]
+exports = [{ name = "pad", major = 1, table = "pad_table" }]
+init = "pad_lib_init"
+core = "pad_lib_core"
+
+
+# The USB mouse (the descriptor's mouse spec, caps "mouse")
+[[library]]
+name = "mouse"
+sources = ["mousesink.cc", "mouse_exports.cc", "mouse_board.cc"]
+headers = ["mousesink.h", "mouse_api.h"]
+exports = [{ name = "mouse", major = 1, table = "mouse_table" }]
+init = "mouse_lib_init"
+

@@ -22,6 +22,8 @@ module x16_cache (
     input  wire  [7:0]  mem_wdata,
     output wire  [7:0]  mem_rdata,
     output wire         mem_ack,
+    output wire [127:0] mem_line,                // the whole line of the read being acknowledged (valid with mem_ack; for the bus's L0 line buffers)
+    output wire         inval,                   // pulse: a window (app) write was acknowledged: L0 copies in the bus may be stale
     // app window side
     input  wire         w_req,
     input  wire         w_we,
@@ -73,6 +75,8 @@ module x16_cache (
     assign mem_ack = ack && !who;
     assign w_ack = ack && who;
     assign mem_rdata = rdat;
+    assign mem_line = f_ack ? fill_r : cq[127:0];
+    assign inval = ack && who && we;
     assign w_rdata = rdat;
 
     wire        w_ok = w_req && !blk_w;

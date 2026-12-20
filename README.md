@@ -4,9 +4,9 @@ A Commander X16 (65C02 or 65C816 at 8/10 MHz, VERA video, YM2151 + PSG audio, SD
 for the [TRX64U-MultiCore](https://github.com/jondalar/TRX64U-MultiCore) host on the Commodore 64 Ultimate.
 It is a large (flat, `.cfw`) core: host and core are one bitstream. Credits: [CREDITS.md](CREDITS.md).
 
-Status: experimental, core id `x16`. On a C64 Ultimate with the 0.2.0 host it boots to READY on both CPUs,
-FM/PSG audio and the keyboard work, and BASIC/SD card programs run (29 Nov 2026 board tests).
-TODO(user): confirm the current state of the SD card app side (branch work `x16-sd`/`x16-sdapp`) and the version number (core.toml says 0.0.1).
+Status: experimental, core id `x16`. Release v0.3.5 is built on and for the TRX64U-MultiCore **0.3.5** host. On a C64 Ultimate with
+that host it boots to READY on both CPUs; keyboard, FM/PSG audio, SD card, IEC drive, mouse, pads, Run PRG and the 18/20 MHz speeds
+work, and the app menu shows complete at 60 Hz on HDMI and on the A/V port (board test 20 Dec 2026).
 
 ## Install
 Download `x16.cor` from the [latest release](../../releases/latest/download/x16.cor) and put it in the cores
@@ -19,11 +19,10 @@ The Commander X16 system ROM as `rom.bin` in `cores/x16/roms/` on the stick: 262
 For an SD card, supply a FAT32 image (mounted through the app menu).
 
 ## Build
-Built inside a TRX64U-MultiCore 0.2.1 tree (0.2.0 for core v0.2.0): this repository is an overlay of it (`cores/x16/...`, `coreapp/cores/x16*`).
-Copy it over a checkout of the fork, register the core (`cores/x16/tools/register_x16.py`) and run
-`build_core.sh x16` (Vivado 2024.1; about 27 min), or `cores/x16/mono/build.sh` for the flat bitstream and
-`--pack-cor` for the `.cor`. Benches: `cores/x16/sim/run_all.sh` (iverilog). See `docs/DEVELOPMENT.md`.
-TODO(user): verify the build from a clean checkout.
+This repository is an overlay of a TRX64U-MultiCore **v0.3.5** tree (`cores/x16/...`; the core has its own app in `cores/x16/app`).
+Copy `cores/x16/` into a checkout of tag v0.3.5, run `python3 cores/x16/tools/gen_mono.py --check` and
+`python3 cores/x16/tools/register.py --no-logos`, commit, then `bash cores/x16/tools/build_ownapp.sh x16 <tree>` (Vivado 2024.1 container,
+about 40 min): flat bitstream, the core's own app, packed `.cor`. Benches: `cores/x16/sim/run_all.sh` (iverilog). See `docs/DEVELOPMENT.md`.
 
 ## Versioning
 Core tag `vX.Y.Z` is built and tested against TRX64U-MultiCore host `X.Y.Z`.
@@ -32,10 +31,12 @@ Core tag `vX.Y.Z` is built and tested against TRX64U-MultiCore host `X.Y.Z`.
 |---|---|
 | v0.2.0 | 0.2.0 |
 | v0.2.1 | 0.2.1 (update the host first: install the host `.txu` and copy its `.u2a` apps to `/cores/apps/`) |
+| v0.3.5 | 0.3.5 |
 
-A core built for host 0.2.1 runs only on host 0.2.1 or higher. If you recently upgraded the host app to 0.3.0, use the 0.2.1 core until I
-release a 0.3.0 build. It will work fine, it just won't have analog NTSC/PAL video out, requiring an HDMI display.
+A core runs only on the host it was built for, or higher where the host says so. v0.3.5 needs host 0.3.5.
 
+New in v0.3.5: built on the 0.3.5 release with its own app; new setting **Video system** (NTSC 60 Hz / PAL 50 Hz, HDMI and the A/V port);
+analog A/V output; "Core program = Flash" starts the core; Pad map is on the Input tab.
 New in v0.2.1: the IEC serial bus is wired to the C64U's IEC port (a real 1541 was tested; the drive must be device 9 or higher), and a USB mouse (3 buttons) works. RUN/STOP is Pause/Break.
 
 ## Licence

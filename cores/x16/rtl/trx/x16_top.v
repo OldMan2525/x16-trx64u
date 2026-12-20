@@ -43,6 +43,7 @@ module x16_top #(
     input  wire [63:0] c64_keys,                    // sys_clk, index col*8+row
     output wire [9:0]  pix_x,
     output wire [8:0]  pix_y,
+    output wire        av_v60,                      // sys_clk: the 60 Hz bit (VID b0), synchronised; the A/V port's scan-out standard (layer 2 av_v60)
     input  wire        audio_sample_en,             // mclk
     output reg  signed [23:0] audio_l = 24'sd0,
     output reg  signed [23:0] audio_r = 24'sd0,
@@ -73,8 +74,8 @@ module x16_top #(
     input  wire [127:0] c_rd_data, input wire c_rd_valid
 );
     // ---------------------------------------------------------------- register block (cpu_clk)
-    wire        m_reset, m_cpu_sel, m_speed, m_hold, m_run;
-    wire [10:0] m_wbadd;
+    wire        m_reset, m_cpu_sel, m_hold, m_run; wire [1:0] m_speed; wire [1:0] m_ram_size; wire m_vpace; wire v60_c;
+    wire [13:0] m_wbadd;
     wire [15:0] m_pad1, m_pad2;
     wire m_ms_stb; wire [7:0] m_ms_dx, m_ms_dy; wire [2:0] m_ms_btn;
     wire        m_sd_present, sd_pend, sd_wr, sd_ack_tgl; wire [31:0] m_sd_sectors, sd_lba; wire [3:0] sd_seq, sd_ack_tag;
@@ -85,7 +86,7 @@ module x16_top #(
     wire mhold;                                     // machine held: app pause or host halt (assigned below)
     x16_regs regs (
         .clk(cpu_clk), .we(cw_we), .re(cw_re), .addr(cw_addr), .wdata(cw_wdata), .rdata(rg_rdata), .ack(rg_ack), .clk_m(clk_m),
-        .m_reset(m_reset), .m_cpu_sel(m_cpu_sel), .m_speed(m_speed), .m_hold(m_hold), .m_run(m_run), .m_wbadd(m_wbadd),
+        .m_reset(m_reset), .m_cpu_sel(m_cpu_sel), .m_speed(m_speed), .m_vpace(m_vpace), .v60(v60_c), .m_hold(m_hold), .m_run(m_run), .m_ram_size(m_ram_size), .m_wbadd(m_wbadd),
         .m_pad1(m_pad1), .m_pad2(m_pad2), .m_ms_stb(m_ms_stb), .m_ms_dx(m_ms_dx), .m_ms_dy(m_ms_dy), .m_ms_btn(m_ms_btn),
         .m_sd_present(m_sd_present), .m_sd_sectors(m_sd_sectors), .sd_pend(sd_pend), .sd_wr(sd_wr), .sd_seq(sd_seq), .sd_lba(sd_lba),
         .sd_ack_tgl(sd_ack_tgl), .sd_ack_tag(sd_ack_tag), .st_addr(st_addr), .st_dev_cyc(st_dev), .st_hit(st_hit), .st_miss(st_miss), .st_paused(mhold));
@@ -170,7 +171,7 @@ module x16_top #(
     wire        q_req_tgl, q_req_we, q_done_tgl; wire [19:0] q_req_line; wire [127:0] q_req_data, q_rdata;
     wire [7:0]  m_dma_rdata;
     x16_machine mach (
-        .clk(clk_m), .reset(mreset), .rst_mem(rs_s[1]), .run(m_run), .cpu_sel(m_cpu_sel), .speed(m_speed), .hold(mhold),
+        .clk(clk_m), .reset(mreset), .rst_mem(rs_s[1]), .run(m_run), .ram_size(m_ram_size), .cpu_sel(m_cpu_sel), .speed(m_speed), .vpace(m_vpace), .hold(mhold),
         .keys(k_m), .pad1(m_pad1), .pad2(m_pad2), .ms_stb(m_ms_stb), .ms_dx(m_ms_dx), .ms_dy(m_ms_dy), .ms_btn(m_ms_btn),
         .iec_atn_o(iec_atn_o), .iec_clk_o(iec_clk_o), .iec_data_o(iec_data_o), .iec_clk_i(iec_clk_i), .iec_data_i(iec_data_i),
         .dma_req_tgl(dma_req_tgl), .dma_addr(dma_addr), .dma_we(dma_we), .dma_wdata(dma_wdata), .dma_rom(dma_rom), .wbadd(m_wbadd),
@@ -229,14 +230,22 @@ module x16_top #(
     always @(posedge sys_clk) begin hd_s <= {hd_s[0], hd_m}; rn_s <= {rn_s[0], ~mreset & m_run}; qt_s <= {qt_s[0], quiet}; end
     assign halted  = hd_s[1] & qt_s[1];
     assign running = rn_s[1];
-    reg [1:0] dph = 2'd0; reg [8:0] dx = 9'd0, dy = 9'd0;
+    // the idle raster the host's A/V port and menu lock to (T259 D38: av_rgb runs 60 Hz when the raster has fewer than 288 lines): one dot = 4 sys_clk,
+    // 60 Hz: 501 x 263 (2004 x 263 sys_clk = 59.82 Hz), 50 Hz: 504 x 312 (2016 x 312 = 50.12 Hz); 10 bit counters (518 does not fit in 9 bits).
+    // The bit is the app's own register VID (x16_regs 0A3), not vmode_sys: picture_set_system does not move vmode_sys (rix notes/large-core-60hz-menu-recipe.md).
+    (* ASYNC_REG = "TRUE" *) reg [1:0] v60_s = 2'b11;
+    reg [1:0] dph = 2'd0; reg [9:0] dx = 10'd0, dy = 10'd0;
     always @(posedge sys_clk) begin
+        v60_s <= {v60_s[0], v60_c};
         dph <= dph + 2'd1;
         if (dph == 2'd3) begin
-            if (dx == 9'd503) begin dx <= 9'd0; dy <= (dy == 9'd311) ? 9'd0 : dy + 9'd1; end
-            else dx <= dx + 9'd1;
+            if (dx == (v60_s[1] ? 10'd500 : 10'd503)) begin
+                dx <= 10'd0;
+                dy <= (dy >= (v60_s[1] ? 10'd262 : 10'd311)) ? 10'd0 : dy + 10'd1;
+            end else dx <= dx + 10'd1;
         end
     end
-    assign pix_x = {1'b0, dx};
-    assign pix_y = dy;
+    assign pix_x = dx;
+    assign pix_y = dy[8:0];
+    assign av_v60 = v60_s[1];
 endmodule

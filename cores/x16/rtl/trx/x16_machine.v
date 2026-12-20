@@ -9,8 +9,10 @@ module x16_machine (
     input  wire         reset,
     input  wire         rst_mem,
     input  wire         run,
+    input  wire         vpace,      // OPT b0: VERA access pacing (x16_bus)
+    input  wire [1:0]   ram_size,   // CTRL b6:5 (high RAM size), sampled by x16_bus in reset
     input  wire         cpu_sel,
-    input  wire         speed,
+    input  wire [1:0]   speed,       // 0 = 8, 1 = 10, 2/3 = 20 MHz
     input  wire         hold,
     input  wire [63:0]  keys,
     input  wire [15:0]  pad1, pad2,
@@ -25,7 +27,7 @@ module x16_machine (
     input  wire         dma_we,
     input  wire [7:0]   dma_wdata,
     input  wire         dma_rom,
-    input  wire [10:0]  wbadd,
+    input  wire [13:0]  wbadd,
     output wire         dma_done_tgl,
     output wire [7:0]   dma_rdata,
     // cache DDR2 side (to x16_ddrx)
@@ -77,19 +79,39 @@ module x16_machine (
 
     // ---- clocks, CPU, bus
     wire cpu_ce, ym_ce, sd_hold;
-    x16_clk clkgen (.clk(clk), .reset(rst), .speed(speed), .hold(hold | sd_hold), .cpu_ce(cpu_ce), .ym_ce(ym_ce));
+    // IEC safety: the X16 KERNAL's IEC routines are timed for 8 MHz, so a 20 MHz setting runs at 8 MHz while the bus is in use: while the X16
+    // pulls ATN (every KERNAL command starts with it) and for 2^26 clk_m (~2.7 s) after ANY change on any IEC line (ours or the bus as seen).
+    // Levels alone do not count: the KERNAL's ioinit does `jsr clklo` (x16-rom kernal/drivers/x16/x16.s), so the X16 holds its own CLK low
+    // while the bus is idle after boot, and a device may hold a line too (board 2026-12-04: both kept Fast at 8 MHz until the first access).
+    // A LOAD toggles the lines constantly; a seek or spin-up pauses for less than 2.7 s. 8 and 10 MHz settings are not touched.
+    wire [4:0] iec_v = {iec_atn_o, iec_clk_o, iec_data_o, iec_clk_i, iec_data_i};
+    reg  [4:0] iec_v_q = 5'h1F;
+    reg  [25:0] iec_act_t = 26'd0;
+    always @(posedge clk) begin
+        iec_v_q <= iec_v;
+        if (rst) iec_act_t <= 26'd0;
+        else if (iec_v != iec_v_q || !iec_atn_o) iec_act_t <= {26{1'b1}};
+        else if (iec_act_t != 26'd0) iec_act_t <= iec_act_t - 26'd1;
+    end
+    wire iec_low = !iec_atn_o;
+    wire iec_act = (iec_act_t != 26'd0);
+    wire iec_slow = iec_low | iec_act;
+    wire [1:0] speed_eff = (speed[1] & iec_slow) ? 2'd0 : speed;
+    x16_clk clkgen (.clk(clk), .reset(rst), .speed(speed_eff), .hold(hold | sd_hold), .cpu_ce(cpu_ce), .ym_ce(ym_ce));
     wire ce, we, cyc, sync, e_flag, irq_n, vpb_n;
     wire [15:0] addr; wire [7:0] cpu_dout, cpu_din;
     x16_cpu cpu (.clk(clk), .ce(ce), .reset(rst), .cpu_sel(cpu_sel), .irq_n(irq_n), .nmi_n(nmi_n), .addr(addr), .dout(cpu_dout),
         .din(cpu_din), .we(we), .cyc(cyc), .sync(sync), .e_flag(e_flag), .vpb_n(vpb_n));
     wire [4:0] io_addr; wire [7:0] io_wdata; wire io_wr, io_rd, via1_cs, via2_cs, vera_cs, ym_cs;
     wire [7:0] via1_rd, via2_rd, vera_rd, ym_rd;
-    wire mem_req, mem_we, mem_ack; wire [23:0] mem_addr; wire [7:0] mem_wdata, mem_rdata;
-    x16_bus bus (.clk(clk), .reset(rst), .cpu_ce_nco(cpu_ce), .mem_ready(run), .ce(ce), .addr(addr), .dout(cpu_dout), .din(cpu_din),
+    wire z_req, z_we, z_ack; wire [8:0] z_addr; wire [7:0] z_wdata, z_rdata;      // the app window's zero-page port (x16_win -> x16_bus)
+    wire mem_req, mem_we, mem_ack, mem_inval; wire [23:0] mem_addr; wire [7:0] mem_wdata, mem_rdata; wire [127:0] mem_line;
+    x16_bus bus (.clk(clk), .reset(rst), .vpace_en(vpace), .cpu_ce_nco(cpu_ce), .mem_ready(run), .ram_size(ram_size), .ce(ce), .addr(addr), .dout(cpu_dout), .din(cpu_din),
         .we(we), .cyc(cyc), .vpb_n(vpb_n), .io_addr(io_addr), .io_wdata(io_wdata), .io_wr(io_wr), .io_rd(io_rd),
         .via1_cs(via1_cs), .via2_cs(via2_cs), .vera_cs(vera_cs), .ym_cs(ym_cs),
         .via1_rdata(via1_rd), .via2_rdata(via2_rd), .vera_rdata(vera_rd), .ym_rdata(ym_rd),
-        .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_ack(mem_ack),
+        .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_line(mem_line), .mem_ack(mem_ack), .inval(mem_inval),
+        .zw_req(z_req), .zw_we(z_we), .zw_addr(z_addr), .zw_wdata(z_wdata), .zw_rdata(z_rdata), .zw_ack(z_ack),
         .dev_cyc(dbg_dev_cyc));
     assign dbg_addr = addr;
 
@@ -97,9 +119,10 @@ module x16_machine (
     wire w_req, w_we, w_ack; wire [23:0] w_addr; wire [7:0] w_wdata, w_rdata;
     x16_win win (.clk(clk), .rst(rst_mem), .dma_req_tgl(dma_req_tgl), .dma_addr(dma_addr), .dma_we(dma_we), .dma_wdata(dma_wdata),
         .dma_rom(dma_rom), .wbadd(wbadd), .dma_done_tgl(dma_done_tgl), .dma_rdata(dma_rdata),
-        .w_req(w_req), .w_we(w_we), .w_addr(w_addr), .w_wdata(w_wdata), .w_rdata(w_rdata), .w_ack(w_ack));
+        .w_req(w_req), .w_we(w_we), .w_addr(w_addr), .w_wdata(w_wdata), .w_rdata(w_rdata), .w_ack(w_ack),
+        .z_req(z_req), .z_addr(z_addr), .z_we(z_we), .z_wdata(z_wdata), .z_rdata(z_rdata), .z_ack(z_ack));
     x16_cache cache (.clk(clk), .rst(rst_mem), .flush(1'b0), .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata),
-        .mem_rdata(mem_rdata), .mem_ack(mem_ack), .w_req(w_req), .w_we(w_we), .w_addr(w_addr), .w_wdata(w_wdata), .w_rdata(w_rdata), .w_ack(w_ack),
+        .mem_rdata(mem_rdata), .mem_line(mem_line), .mem_ack(mem_ack), .inval(mem_inval), .w_req(w_req), .w_we(w_we), .w_addr(w_addr), .w_wdata(w_wdata), .w_rdata(w_rdata), .w_ack(w_ack),
         .s_req_tgl(s_req_tgl), .s_req_line(s_req_line), .s_done_tgl(s_done_tgl), .fill(fill),
         .sw_req_tgl(sw_req_tgl), .sw_req_addr(sw_req_addr), .sw_req_data(sw_req_data), .sw_done_tgl(sw_done_tgl),
         .n_hit(dbg_hit), .n_miss(dbg_miss));

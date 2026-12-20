@@ -77,11 +77,11 @@ module tb_x16_top;
     reg [16:0] cw_addr = 0; reg cw_we = 0, cw_re = 0; reg [7:0] cw_wdata = 0;
     wire [7:0] cw_rdata; wire cw_ack; wire [26:0] e_addr, c_addr; wire [2:0] e_cmd, c_cmd; wire e_en, c_en, e_rdy, c_rdy;
     wire [127:0] e_wd, c_wd, c_rd; wire [15:0] e_mask, c_mask; wire e_wren, c_wren, c_rdv;
-    wire [9:0] pix_x; wire [8:0] pix_y; wire halted, running; wire signed [23:0] al, ar; wire [31:0] jr; wire px_we, px_re;
+    wire [9:0] pix_x; wire [8:0] pix_y; wire av_v60; wire halted, running; wire signed [23:0] al, ar; wire [31:0] jr; wire px_we, px_re;
     reg [4:0] asen_div = 0; reg asen = 0;
     always @(posedge mclk) begin asen_div <= (asen_div == 255 % 32) ? 0 : asen_div + 1; asen <= (asen_div == 0); end
     x16_top top (.iec_clk_i(1'b1), .iec_data_i(1'b1), .sys_clk(sys), .sys_rst(rst_c), .cpu_clk(cpu), .cpu_rst(rst_c), .clk_m(clk), .mclk(mclk), .ui_clk(ui), .ui_rst(rst_u),
-        .reset_req(1'b0), .halt_req(1'b0), .halted(halted), .running(running), .c64_keys(64'd0), .pix_x(pix_x), .pix_y(pix_y),
+        .reset_req(1'b0), .halt_req(1'b0), .halted(halted), .running(running), .c64_keys(64'd0), .pix_x(pix_x), .pix_y(pix_y), .av_v60(av_v60),
         .audio_sample_en(asen), .audio_l(al), .audio_r(ar),
         .cw_we(cw_we), .cw_re(cw_re), .cw_addr(cw_addr), .cw_wdata(cw_wdata), .cw_rdata(cw_rdata), .cw_ack(cw_ack),
         .px_we(px_we), .px_re(px_re), .px_rdata(8'h5A), .build(32'hCAFE0001), .ddr_cal(64'h0123456789ABCDEF),

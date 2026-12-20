@@ -4,7 +4,7 @@
 `timescale 1ns / 1ps
 module tb_x16_kmouse;
     reg clk = 0, ui = 0; always #20 clk = ~clk; always #6.667 ui = ~ui;
-    reg reset = 1, run = 0; reg cpu_sel = 0, speed = 1; integer maxms = 140, cycn = 0, errs = 0;
+    reg reset = 1, run = 0; reg cpu_sel = 0; reg [1:0] speed = 1; integer maxms = 140, cycn = 0, errs = 0;
     initial if ($value$plusargs("maxms=%d", maxms)) ;
     wire s_req_tgl, s_done_tgl, sw_req_tgl, sw_done_tgl; wire [19:0] s_req_line; wire [127:0] fill; wire [23:0] sw_req_addr; wire [7:0] sw_req_data;
     wire [3:0] vr, vg, vb; wire hs, vs, de, ls, fs; wire signed [15:0] ol, orr; wire ostb;
@@ -13,12 +13,12 @@ module tb_x16_kmouse;
     reg rg_we = 0, rg_re = 0; reg [16:0] rg_a = 0; reg [7:0] rg_wd = 0; wire [7:0] rg_rd; wire ms_stb; wire [7:0] ms_dx, ms_dy; wire [2:0] ms_btn;
     wire sd_pend, sd_wr; wire [3:0] sd_seq; wire [31:0] sd_lba; wire q_tgl, q_we, q_dn; wire [19:0] q_line; wire [127:0] q_data, q_rdata;
     x16_regs regs (.clk(cpu), .we(rg_we), .re(rg_re), .addr(rg_a), .wdata(rg_wd), .rdata(rg_rd), .ack(), .clk_m(clk), .m_reset(), .m_cpu_sel(), .m_speed(), .m_hold(),
-        .m_run(), .m_wbadd(), .m_pad1(), .m_pad2(), .m_ms_stb(ms_stb), .m_ms_dx(ms_dx), .m_ms_dy(ms_dy), .m_ms_btn(ms_btn), .m_sd_present(), .m_sd_sectors(),
+        .m_run(), .m_ram_size(), .m_wbadd(), .m_pad1(), .m_pad2(), .m_ms_stb(ms_stb), .m_ms_dx(ms_dx), .m_ms_dy(ms_dy), .m_ms_btn(ms_btn), .m_sd_present(), .m_sd_sectors(),
         .sd_pend(sd_pend), .sd_wr(sd_wr), .sd_seq(sd_seq), .sd_lba(sd_lba), .sd_ack_tgl(), .sd_ack_tag(), .st_addr(16'd0), .st_dev_cyc(32'd0), .st_hit(32'd0), .st_miss(32'd0), .st_paused(1'b0));
     task wr(input [11:0] a, input [7:0] v); begin @(posedge cpu); rg_a <= {5'd0, a}; rg_wd <= v; rg_we <= 1; @(posedge cpu); rg_we <= 0; repeat (4) @(posedge cpu); end endtask
     wire [15:0] dbg_addr; wire [31:0] dbg_dev, dbg_hit, dbg_miss;
-    x16_machine m (.clk(clk), .reset(reset), .iec_clk_i(1'b1), .iec_data_i(1'b1), .rst_mem(1'b0), .run(run), .cpu_sel(cpu_sel), .speed(speed), .hold(1'b0), .keys(64'd0),
-        .pad1(16'd0), .pad2(16'd0), .ms_stb(ms_stb), .ms_dx(ms_dx), .ms_dy(ms_dy), .ms_btn(ms_btn), .dma_req_tgl(1'b0), .dma_addr(16'd0), .dma_we(1'b0), .dma_wdata(8'd0), .dma_rom(1'b0), .wbadd(11'd0),
+    x16_machine m (.vpace(1'b0), .clk(clk), .reset(reset), .iec_clk_i(1'b1), .iec_data_i(1'b1), .rst_mem(1'b0), .run(run), .ram_size(2'd0), .cpu_sel(cpu_sel), .speed(speed), .hold(1'b0), .keys(64'd0),
+        .pad1(16'd0), .pad2(16'd0), .ms_stb(ms_stb), .ms_dx(ms_dx), .ms_dy(ms_dy), .ms_btn(ms_btn), .dma_req_tgl(1'b0), .dma_addr(16'd0), .dma_we(1'b0), .dma_wdata(8'd0), .dma_rom(1'b0), .wbadd(14'd0),
         .dma_done_tgl(), .dma_rdata(), .s_req_tgl(s_req_tgl), .s_req_line(s_req_line), .s_done_tgl(s_done_tgl), .fill(fill),
         .sw_req_tgl(sw_req_tgl), .sw_req_addr(sw_req_addr), .sw_req_data(sw_req_data), .sw_done_tgl(sw_done_tgl),
         .sd_present(1'b0), .sd_sectors(32'd0), .sd_pend(sd_pend), .sd_wr(sd_wr), .sd_seq(sd_seq), .sd_lba(sd_lba), .sd_ack_tgl(1'b0), .sd_ack_tag(4'd0),

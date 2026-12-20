@@ -1,0 +1,404 @@
+# TOML A of the Commander X16 core (the layout of cores/cpm/app/gateware.toml and cores/vc20/app/gateware.toml): the gateware's registers as capabilities, written from what cores/x16/rtl/trx/x16_regs.v
+# and x16_top.v decode (its header comments are the prose of it; tools/toml_a_list.py proves this file against the RTL). The addresses are the host's: its decode hands 0x101A0000-0x101AFFFF to the
+# core's cw_* ports, the register offset of the core's own app is the address minus 0x101A0000. Page 6 (0x101A6000) is forwarded to the host's pixel layer and stays outside this file. The 1541
+# block (0x10020000) belongs to drive_l2 in layer2_x16.v and reaches it over drv_io_* (the registers drive_l2 decodes: no side, no drivetype, no WD177x). desc.toml names a register of this file
+# as "block.property" (tools/descrec.py), so the number stands once.
+[io]
+iobase = 0x10000000
+u2p_io_base = 0x10100000
+
+[identity]
+id = "X16_"
+block = "ident"
+
+# 004-00B and 020-027 are decoded in x16_top.v (a style tools/toml_a_list.py reports as UNCHECKED), the ID bytes 000-003 in x16_regs.v.
+# 000-00B: the ID "X16_" (byte 0 first, 'X'), caps 0xC0 (page 6, RGB565 pixel layer), caps2 0x02 (BUILD is there), the build word (USR_ACCESS)
+[[block]]
+name = "ident"
+module = "x16_top"
+owner = "base"
+address = 0x101A0000
+size = 0xC
+  [[block.property]]
+  name = "id"
+  offset = 0x0
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "caps"
+  offset = 0x4
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "caps2"
+  offset = 0x5
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "build"
+  offset = 0x8
+  width = 32
+  dir = "r"
+
+# 00C: b0 the SD size register (x16_sd.sd_size) is in 512 byte sectors
+[[block]]
+name = "x16_features"
+module = "x16_regs"
+owner = "core"
+address = 0x101A000C
+size = 0x1
+  [[block.property]]
+  name = "feat"
+  offset = 0x0
+  width = 8
+  dir = "r"
+
+# 020-027: the host's DDR2 calibration
+[[block]]
+name = "x16_ddr_cal"
+module = "x16_top"
+owner = "base"
+address = 0x101A0020
+size = 0x8
+  [[block.property]]
+  name = "ddr_cal0"
+  offset = 0x0
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "ddr_cal1"
+  offset = 0x4
+  width = 32
+  dir = "r"
+
+# 0A0 CTRL, 0A2 OPT, 0A3 VID, 0A4-0A5 WBADD. CTRL b3 reads back the PAUSED state in effect in the machine (the app's pause or the host's halt), the write bit is the app's pause
+[[block]]
+name = "x16_machine"
+module = "x16_regs"
+owner = "core"
+address = 0x101A00A0
+size = 0x6
+  [[block.property]]
+  name = "ctrl"
+  offset = 0x0
+  width = 8
+  dir = "rw"
+    [[block.property.state]]
+    name = "reset"
+    value = 0x01
+    [[block.property.field]]
+    name = "reset_hold"
+    shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "cpu_816"
+    shift = 1
+    bits = 1
+    [[block.property.field]]
+    name = "speed_lo"
+    shift = 2
+    bits = 1
+    [[block.property.field]]
+    name = "pause"
+    shift = 3
+    bits = 1
+    [[block.property.field]]
+    name = "run"
+    shift = 4
+    bits = 1
+    [[block.property.field]]
+    name = "ram_size"
+    shift = 5
+    bits = 2
+    [[block.property.field]]
+    name = "speed_hi"
+    shift = 7
+    bits = 1
+  [[block.property]]
+  name = "opt"
+  offset = 0x2
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "vera_pace"
+    shift = 0
+    bits = 1
+  [[block.property]]
+  name = "vid"
+  offset = 0x3
+  width = 8
+  dir = "rw"
+    [[block.property.state]]
+    name = "reset"
+    value = 0x01
+    [[block.property.field]]
+    name = "v60"
+    shift = 0
+    bits = 1
+  [[block.property]]
+  name = "wbadd"
+  offset = 0x4
+  width = 16
+  dir = "rw"
+
+# 0B0-0BF diagnostics (read only; reading byte 0 of a group snapshots it)
+[[block]]
+name = "x16_diag"
+module = "x16_regs"
+owner = "core"
+address = 0x101A00B0
+size = 0x10
+  [[block.property]]
+  name = "addr"
+  offset = 0x0
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "dev_cyc"
+  offset = 0x4
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "n_hit"
+  offset = 0x8
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "n_miss"
+  offset = 0xC
+  width = 32
+  dir = "r"
+
+# 0C0-0CB: the frame writer (x16_pixw): latest buffer, frame sequence, overrun counter; the buffer base and stride are the gateware's constants (the app's write is ignored)
+[[block]]
+name = "x16_video"
+module = "x16_top"
+owner = "core"
+address = 0x101A00C0
+size = 0xC
+  [[block.property]]
+  name = "fb_latest"
+  offset = 0x0
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "frame_seq"
+  offset = 0x1
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "fb_overruns"
+  offset = 0x2
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "fb_base"
+  offset = 0x4
+  width = 32
+  dir = "r"
+    [[block.property.state]]
+    name = "reset"
+    value = 0x01900000
+  [[block.property]]
+  name = "fb_stride"
+  offset = 0x8
+  width = 32
+  dir = "r"
+    [[block.property.state]]
+    name = "reset"
+    value = 0x00100000
+
+# 0E0-0E2 the USB mouse as counters (DY commits the pair), 0F4-0F7 the USB pads (16 bit words, the high byte commits)
+[[block]]
+name = "x16_mouse"
+module = "x16_regs"
+owner = "core"
+address = 0x101A00E0
+size = 0x3
+  [[block.property]]
+  name = "mouse_dx"
+  offset = 0x0
+  width = 8
+  dir = "rw"
+  [[block.property]]
+  name = "mouse_dy"
+  offset = 0x1
+  width = 8
+  dir = "rw"
+  [[block.property]]
+  name = "mouse_btn"
+  offset = 0x2
+  width = 8
+  dir = "rw"
+
+[[block]]
+name = "x16_pad"
+module = "x16_regs"
+owner = "core"
+address = 0x101A00F4
+size = 0x4
+  [[block.property]]
+  name = "pad1"
+  offset = 0x0
+  width = 16
+  dir = "rw"
+  [[block.property]]
+  name = "pad2"
+  offset = 0x2
+  width = 16
+  dir = "rw"
+
+# 180 SD_MOUNT (b0 a card is present), 184-187 SD_SIZE (sectors): the app owns both
+[[block]]
+name = "x16_sd"
+module = "x16_regs"
+owner = "core"
+address = 0x101A0180
+size = 0x8
+  [[block.property]]
+  name = "sd_mount"
+  offset = 0x0
+  width = 8
+  dir = "rw"
+  [[block.property]]
+  name = "sd_size"
+  offset = 0x4
+  width = 32
+  dir = "rw"
+
+# 1A0 MBOX_STATUS (b0 pending, b1 write, b2 unit, b7:4 request tag), 1A4-1A7 MBOX_LBA, 1A8 MBOX_DONE (write: answers the pending request when b7:4 = its tag)
+[[block]]
+name = "x16_mbox"
+module = "x16_regs"
+owner = "core"
+address = 0x101A01A0
+size = 0x9
+  [[block.property]]
+  name = "mbox_status"
+  offset = 0x0
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "mbox_lba"
+  offset = 0x4
+  width = 32
+  dir = "r"
+  [[block.property]]
+  name = "mbox_done"
+  offset = 0x8
+  width = 8
+  dir = "w"
+
+# 0x10020000: the 1541 drive A of the core (drive_l2 behind drv_io_*, layer2_x16.v): the registers of the shipped map cbm1541 that this RTL has, and the two runs of the parameter RAM (2 KB, 11 address bits:
+# per half track two words, the DDR2 address of the track and its length - 1 | bit time << 16, 128 half tracks per side, side 1 at +0x400, so the words interleave: the stride 8)
+[[block]]
+name = "drive_a"
+module = "drive_l2"
+owner = "core"
+address = 0x10020000
+size = 0x1800
+  [[block.property]]
+  name = "power"
+  offset = 0x0
+  width = 8
+  dir = "w"
+  [[block.property]]
+  name = "reset"
+  offset = 0x1
+  width = 8
+  dir = "w"
+  [[block.property]]
+  name = "hw_addr"
+  offset = 0x2
+  width = 8
+  dir = "w"
+  [[block.property]]
+  name = "sensor"
+  offset = 0x3
+  width = 8
+  dir = "w"
+    [[block.property.state]]
+    name = "dark"
+    value = 0
+    [[block.property.state]]
+    name = "light"
+    value = 1
+  [[block.property]]
+  name = "inserted"
+  offset = 0x4
+  width = 8
+  dir = "w"
+    [[block.property.state]]
+    name = "no"
+    value = 0
+    [[block.property.state]]
+    name = "yes"
+    value = 1
+  [[block.property]]
+  name = "rammap"
+  offset = 0x5
+  width = 8
+  dir = "w"
+  [[block.property]]
+  name = "track"
+  offset = 0x8
+  width = 8
+  dir = "r"
+  [[block.property]]
+  name = "status"
+  offset = 0x9
+  width = 8
+  dir = "r"
+    [[block.property.field]]
+    name = "motor"
+    shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "writing"
+    shift = 1
+    bits = 1
+    [[block.property.field]]
+    name = "writebusy"
+    shift = 2
+    bits = 1
+  [[block.property]]
+  name = "diskchange"
+  offset = 0xC
+  width = 8
+  dir = "w"
+  [[block.property]]
+  name = "dirty"
+  offset = 0x800
+  width = 8
+  count = 128
+  dir = "rw"
+    [[block.property.field]]
+    name = "any"
+    shift = 7
+    bits = 1
+    [[block.property.field]]
+    name = "this"
+    shift = 0
+    bits = 1
+  [[block.property]]
+  name = "param_addr"
+  offset = 0x1000
+  width = 32
+  count = 256
+  stride = 8
+  dir = "w"
+  [[block.property]]
+  name = "param_len"
+  offset = 0x1004
+  width = 32
+  count = 256
+  stride = 8
+  dir = "w"
+    [[block.property.field]]
+    name = "length_m1"
+    shift = 0
+    bits = 16
+    [[block.property.field]]
+    name = "bit_time"
+    shift = 16
+    bits = 16

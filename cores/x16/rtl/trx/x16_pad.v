@@ -4,7 +4,9 @@
 // the data into the PA read: pa_data[7:4] (PA7 = pad1, PA6 = pad2, PA5 = pad3 = 1, PA4 = pad4 = 1, i.e. not present).
 // padN word bit layout (1 = pressed; matches descriptor pad_names order):
 //  0 Up 1 Down 2 Left 3 Right 4 B 5 Y 6 Select 7 Start 8 A 9 X 10 L 11 R  (12..15 unused)
-// Serial order (active-low data): B,Y,Select,Start,Up,Down,Left,Right,A,X,L,R,1,1,1,1, then 1s.
+// Serial order (active-low data): B,Y,Select,Start,Up,Down,Left,Right,A,X,L,R, then the 4 ID bits LOW (0000 = standard SNES
+// pad, as a real one), then 1s. The KERNAL's joystick_scan treats ID 1111 as 'no controller' (joystick_get returns Y=$FF);
+// programs that check presence (e.g. mandelbr8) then ignore the pad. Pads 1 and 2 therefore always report present.
 // Behaviour as a real SNES pad: while LATCH is high the word is captured and bit 0 shows; each CLK rising edge with
 // LATCH low advances one bit. The KERNAL reads while CLK is low, then raises CLK.
 module x16_pad (
@@ -29,8 +31,9 @@ module x16_pad (
     end
     wire [3:0] bi = bitof(idx[3:0]);
     wire in12 = (idx < 12);
-    assign pa_data[7] = in12 ? ~s1[bi] : 1'b1;
-    assign pa_data[6] = in12 ? ~s2[bi] : 1'b1;
+    wire id16 = (idx < 16);   // ID bits 12..15: driven low
+    assign pa_data[7] = in12 ? ~s1[bi] : !id16;
+    assign pa_data[6] = in12 ? ~s2[bi] : !id16;
     assign pa_data[5] = 1'b1;
     assign pa_data[4] = 1'b1;
 endmodule

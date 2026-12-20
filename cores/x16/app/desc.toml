@@ -1,0 +1,383 @@
+# The Commander X16's data description (the layout of cores/vc20/app/desc.toml and cores/cpm/app/desc.toml): what cores/x16/app/lib/x16.cc holds as tables and strings, as TOML. tools/descrec.py compiles it into the
+# description record (record 6 of the .cor); the generic application builds the descriptor from it. What stays in the core's C++ is code: init, release, the operations of register_ops (the ROM
+# and RAM window, Run PRG / Load PRG and the typed script, the service, the SD image mount, the settings CPU / Speed / VERA pacing / High RAM / Video system). The gateware's facts are in gateware.toml
+# (TOML A, written from rtl/trx/x16_regs.v and x16_top.v); a register is written as "block.property", a reset value as "block.property.state". The sector media's registers are numbers (descrec resolves
+# names in reg, reg_* and fb_* keys only). The order of the settings is the order of the compiled table in x16.cc and of every earlier release: stored values keep their meaning; Video system is last.
+toml_a = "gateware.toml"
+
+[core]
+id = "X16_"
+name = "Commander X16"
+title = "Commander X16"
+short_title = "X16"
+folder = "x16"
+store = "X16 Settings"
+min_contract = 1
+reset_ms = 5
+service_op = "x16.service"            # Run PRG waits for READY while the machine runs; the SD mailbox, the pads, the mouse and the drive's poll ride on it
+service_period_ms = 16
+type_op = "x16.type_script"
+run_op = "x16.run_prg"
+caps = ["pad", "sdcard", "mouse", "iec", "drive_a"]   # the 1541 (drive_l2) is on the core's IEC bus (VIA1 port B)
+
+# 640 x 480 at scale 2 is 1280 x 960, centred on 1920 x 1080 (x0 320, y0 60); four RGB565 buffers 1 MiB apart at the DDR2 window (0x01000000) + 0x900000. The base and stride registers are read only constants of the gateware
+[video]
+w = 640
+h = 480
+scale = 2
+x0 = 320
+y0 = 60
+fb_base = 0x01900000
+fb_stride = 0x00100000
+nbuf = 4
+reg_latest = "x16_video.fb_latest"
+reg_seq = "x16_video.frame_seq"
+reg_fb_base = "x16_video.fb_base"
+reg_fb_stride = "x16_video.fb_stride"
+
+# CTRL b3 reads back the paused state of the machine (the app's pause or the host's halt)
+[freeze]
+reg_status = "x16_machine.ctrl"
+mask = 0x08
+timeout_ms = 200
+
+# the X16 ROM image (256 KiB in current releases, 512 KiB also accepted), supplied by the user; the image goes into the core through the host's ROM aperture in 8 KiB slots
+[[rom]]
+role = "ROM"
+names = ["rom.bin"]
+sizes = [262144, 524288]
+required = true
+put_op = "x16.put_rom"
+
+# optional: without it the machine runs and the virtual drive stays absent. A shared device ROM (the core's folder first, then <root>/roms)
+[[rom]]
+role = "1541 drive"
+names = ["1541.rom", "1541.bin", "1541-ii.bin", "1541-ii.rom", "1541ii.rom", "1541c.rom", "dos1541.rom", "dos1541-325302-01+901229-05.bin", "dos1541ii-251968-03.bin"]
+sizes = [16384, 32768]
+shared = true
+put_op = "drive.put_rom"
+
+# ---- settings (the compiled order)
+[[core_setting]]
+key = "CPU"
+values = ["65C02", "65C816"]
+when = "reset"
+apply = "x16.set_cpu"
+
+[[core_setting]]
+key = "Speed"
+values = ["8 MHz", "10 MHz", "Fast (~18 MHz)"]
+apply = "x16.set_speed"
+
+[[core_setting]]
+key = "VERA pacing"
+values = ["Off", "On"]
+apply = "x16.set_vpace"
+
+[[core_setting]]
+key = "Pad map"
+group = "input"
+values = ["Default", "Custom"]
+apply = "pad.set_map"
+
+[[core_setting]]
+key = "High RAM"
+values = ["512K", "1MB", "2MB"]
+when = "reset"
+apply = "x16.set_hiram"
+
+# drive A (cbm1541_desc.h CBM1541_SETTINGS) with one change: the Drive Bus ID defaults to 9 (the X16's DOS keeps device 8 for the SD card; 8 only works without an SD image). The library writes the number into the drive
+[[core_setting]]
+key = "Drive"
+values = ["Disabled", "Enabled"]
+default = 1
+apply = "drive.set_power"
+
+[[core_setting]]
+key = "Drive Bus ID"
+values = ["8", "9", "10", "11"]
+default = 1                       # the X16's DOS keeps device 8 for the SD card
+apply = "drive.set_bus_id"
+
+[[core_setting]]
+key = "Extra RAM"
+values = ["Disabled", "Enabled"]
+apply = "drive.set_ram"
+
+[[core_setting]]
+key = "Disk swap delay"
+values = ["100 ms", "200 ms", "300 ms", "400 ms", "500 ms", "600 ms", "700 ms", "800 ms", "900 ms", "1000 ms"]
+apply = "drive.set_swap_delay"
+
+[[core_setting]]
+key = "LED Load Indicator"
+values = ["On", "Off"]
+apply = "led.load"
+
+# The HDMI picture's 50 / 60 Hz family (rix-multicore-management notes/large-core-60hz-menu-recipe.md, the app half): picture_set_system only, no C64_VIDEOFORMAT (sys_clk stays as it is, HDMI 60 Hz is a
+# true 59.8 Hz); the op also writes the core's own register bit x16_machine.vid.v60 (idle raster 501 x 263 / 504 x 312 and av_v60 follow it). Appended last so the stored values above keep their meaning.
+[[core_setting]]
+key = "Video system"
+values = ["NTSC 60 Hz", "PAL 50 Hz"]
+default = 0
+apply = "x16.set_video"
+
+# ---- tasks
+[[task]]
+label = "Reset"
+op = "machine.cold_reset"
+closes_menu = true
+
+[[task]]
+label = "Reload ROMs, reset"
+op = "machine.reload_roms"
+closes_menu = true
+
+[[task]]
+label = "Show frame stats"
+op = "x16.stats"
+
+[[task]]
+label = "Eject the SD image"
+op = "sectors.eject"
+bind = [ { arg = "unit", int = 0 } ]
+
+[[task]]
+group = "input"
+label = "Map buttons, pad 1"
+op = "menu.pad_map_1"
+
+[[task]]
+group = "input"
+label = "Map buttons, pad 2"
+op = "menu.pad_map_2"
+
+[[task]]
+label = "Reset Drive"
+op = "drive.reset"
+bind = [ { arg = "slot", str = "iec:drive_a" } ]
+
+[[task]]
+label = "Create blank D64"
+op = "drive.create"
+bind = [ { arg = "path", text = true }, { arg = "format", str = "d64" }, { arg = "name", str = "" } ]
+ask = "Name of the new D64"
+ask_state = "drive.suggest.d64"
+pick_dir = true
+
+[[task]]
+label = "Create blank G64"
+op = "drive.create"
+bind = [ { arg = "path", text = true }, { arg = "format", str = "g64" }, { arg = "name", str = "" } ]
+ask = "Name of the new G64"
+ask_state = "drive.suggest.g64"
+pick_dir = true
+
+[[task]]
+label = "Save Disk as D64"
+op = "drive.save"
+bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", text = true }, { arg = "format", str = "d64" } ]
+ask = "Save as D64, name"
+ask_state = "drive.suggest.save_d64"
+
+[[task]]
+label = "Save Disk as G64"
+op = "drive.save"
+bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", text = true }, { arg = "format", str = "g64" } ]
+ask = "Save as G64, name"
+ask_state = "drive.suggest.save_g64"
+
+# ---- media slots
+[[media]]
+name = "Program"
+state = "x16.program"
+
+[[media]]
+name = "SD"
+state = "x16.sd.image"
+eject_op = "sectors.eject"
+eject_bind = [ { arg = "unit", int = 0 } ]
+exts = ".img,.bin,.sdcard"
+mount = "Mount SD image"
+
+[[media]]
+name = "Drive {Drive Bus ID}:"
+state = "drive.drive_a.image"
+eject_op = "drive.eject"
+eject_bind = [ { arg = "slot", str = "iec:drive_a" } ]
+exts = ".d64,.g64"
+mount = "Mount Disk"
+empty_tasks = "Create blank D64,Create blank G64"
+mounted_tasks = "Save Disk as D64,Save Disk as G64,Reset Drive"
+
+# ---- file types
+[[filetype]]
+ext = ".prg"
+  [[filetype.action]]
+  label = "Run PRG"
+  op = "x16.run_prg"
+  bind = [ { arg = "path", file = true } ]
+  closes_menu = true
+  [[filetype.action]]
+  label = "Load PRG (no reset, no start)"
+  op = "x16.load_prg"
+  bind = [ { arg = "path", file = true } ]
+
+[[filetype]]
+ext = ".p00"
+  [[filetype.action]]
+  label = "Run PRG"
+  op = "x16.run_prg"
+  bind = [ { arg = "path", file = true } ]
+  closes_menu = true
+  [[filetype.action]]
+  label = "Load PRG (no reset, no start)"
+  op = "x16.load_prg"
+  bind = [ { arg = "path", file = true } ]
+
+[[filetype]]
+ext = ".img"
+  [[filetype.action]]
+  label = "Mount SD image and reset"
+  op = "x16.mount_reset"
+  bind = [ { arg = "path", file = true } ]
+  closes_menu = true
+  [[filetype.action]]
+  label = "Mount SD image"
+  op = "sectors.mount"
+  bind = [ { arg = "path", file = true }, { arg = "unit", int = 0 } ]
+
+[[filetype]]
+ext = ".bin"
+  [[filetype.action]]
+  label = "Mount SD image and reset"
+  op = "x16.mount_reset"
+  bind = [ { arg = "path", file = true } ]
+  closes_menu = true
+  [[filetype.action]]
+  label = "Mount SD image"
+  op = "sectors.mount"
+  bind = [ { arg = "path", file = true }, { arg = "unit", int = 0 } ]
+
+[[filetype]]
+ext = ".sdcard"
+  [[filetype.action]]
+  label = "Mount SD image and reset"
+  op = "x16.mount_reset"
+  bind = [ { arg = "path", file = true } ]
+  closes_menu = true
+  [[filetype.action]]
+  label = "Mount SD image"
+  op = "sectors.mount"
+  bind = [ { arg = "path", file = true }, { arg = "unit", int = 0 } ]
+
+# a disk image is a folder for the browser: `inner` are the actions of the PRGs inside it
+[[filetype]]
+ext = ".d64"
+inner_ext = ".prg"
+  [[filetype.action]]
+  label = "Mount Disk"
+  op = "drive.mount"
+  bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", file = true }, { arg = "mode", str = "rw" } ]
+  closes_menu = true
+  [[filetype.action]]
+  label = "Mount Disk Read Only"
+  op = "drive.mount"
+  bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", file = true }, { arg = "mode", str = "ro" } ]
+  closes_menu = true
+  [[filetype.action]]
+  label = "Mount Disk Unlinked"
+  op = "drive.mount"
+  bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", file = true }, { arg = "mode", str = "unlinked" } ]
+  closes_menu = true
+  [[filetype.action]]
+  label = "Run Disk"
+  op = "drive.mount_run"
+  bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", file = true } ]
+  closes_menu = true
+  [[filetype.action]]
+  label = "Browse Disk"
+  op = "menu.browse"
+  bind = [ { arg = "path", file = true } ]
+  [[filetype.inner]]
+  label = "Mount & Run"
+  op = "drive.mount_run_file"
+  bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", file = true }, { arg = "how", str = "dma" } ]
+  closes_menu = true
+  [[filetype.inner]]
+  label = "Real Run"
+  op = "drive.mount_run_file"
+  bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", file = true }, { arg = "how", str = "load" } ]
+  closes_menu = true
+
+[[filetype]]
+ext = ".g64"
+  [[filetype.action]]
+  label = "Mount Disk"
+  op = "drive.mount"
+  bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", file = true }, { arg = "mode", str = "rw" } ]
+  closes_menu = true
+  [[filetype.action]]
+  label = "Mount Disk Read Only"
+  op = "drive.mount"
+  bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", file = true }, { arg = "mode", str = "ro" } ]
+  closes_menu = true
+  [[filetype.action]]
+  label = "Mount Disk Unlinked"
+  op = "drive.mount"
+  bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", file = true }, { arg = "mode", str = "unlinked" } ]
+  closes_menu = true
+  [[filetype.action]]
+  label = "Run Disk"
+  op = "drive.mount_run"
+  bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", file = true } ]
+  closes_menu = true
+
+[[filetype]]
+ext = ".rom"
+  [[filetype.action]]
+  label = "Set as 1541 ROM"
+  op = "drive.set_rom"
+  bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", file = true } ]
+
+# hotkeys (hk_defaults.h hk_console): CTRL + RESTORE menu, + R reset, + "+" / "-" volume, + J swap joystick ports, + P picture mode; the keys of the keyboard are the X16's, so the console map. Keys as hotkeys.h: 0-63 = col * 8 + row, 64 = RESTORE, 255 = none
+[hotkeys]
+mod = [58, 255]
+actions = [64, 40, 43, 17, 34, 41, 255]
+pc_keys = true
+
+# the slot of the core's own media engine (the drive library's three functions); the SD card is the sector media below, mediamounts counts both
+[mount]
+names = ["Drive A"]
+
+# the SD card, served sector by sector through the mailbox; stage_off is the staging sector in the DDR2 window (0x01000000 + 0x380000)
+[sector_media]
+prefix = "SD"
+nunits = 1
+mount_reg = 0x180
+mount_step = 8
+feat_reg = 0x00C
+feat_sectors = 0x01
+mbox_status = 0x1A0
+mbox_lba = 0x1A4
+mbox_done = 0x1A8
+stage_off = 0x380000
+idle_sync_ms = 1000
+done_tag_mask = 0xF0
+
+# the USB mouse as counters (registers 0E0-0E2; x16_smc.v turns the deltas into PS/2 packets for the KERNAL)
+[mouse]
+kind = "counters"
+reg_dx = "x16_mouse.mouse_dx"
+reg_dy = "x16_mouse.mouse_dy"
+reg_btn = "x16_mouse.mouse_btn"
+clamp = 4000
+step = 127
+interval_ms = 2
+
+# the USB pads: bit n of the register word is button n of x16_pad.v (Up Down Left Right B Y Select Start A X L R); the default map is the SNES layout printed on the pad
+[pad]
+output = "registers"
+regs = ["x16_pad.pad1", "x16_pad.pad2"]
+buttons = ["Up", "Down", "Left", "Right", "B", "Y", "Select", "Start", "A", "X", "L", "R"]
+default = ["up", "down", "left", "right", "face_bottom", "face_left", "select", "start", "face_right", "face_top", "l", "r"]
