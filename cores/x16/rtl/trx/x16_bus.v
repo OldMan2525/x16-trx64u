@@ -37,8 +37,8 @@ module x16_bus #(
   output wire [7:0]  io_wdata,
   output wire        io_wr,
   output wire        io_rd,
-  output wire        via1_cs, via2_cs, vera_cs, ym_cs,
-  input  wire [7:0]  via1_rdata, via2_rdata, vera_rdata, ym_rdata,
+  output wire        via1_cs, via2_cs, vera_cs, ym_cs, jd_cs,
+  input  wire [7:0]  via1_rdata, via2_rdata, vera_rdata, ym_rdata, jd_rdata,
   // memory request side (x16_cache `mem_*`)
   output reg         mem_req,
   output wire        mem_we,
@@ -140,9 +140,10 @@ assign via1_cs = is_io & (addr[7:4] == 4'h0);
 assign via2_cs = is_io & (addr[7:4] == 4'h1);
 assign vera_cs = is_io & (addr[7:5] == 3'b001);
 assign ym_cs   = is_io & (addr[7:1] == 7'b0100000);
+assign jd_cs   = is_io & (addr[7:2] == 6'b010111);        // $9F5C-$9F5F: the JiffyDOS byte engine (x16_jiffy)
 
 assign din = a_reg ? (addr[0] ? {3'b000, romb_sh} : ramb) :
-             a_io  ? (via1_cs ? via1_rdata : via2_cs ? via2_rdata : vera_cs ? vera_rdata : ym_cs ? ym_rdata : 8'h9F) :
+             a_io  ? (via1_cs ? via1_rdata : via2_cs ? via2_rdata : vera_cs ? vera_rdata : ym_cs ? ym_rdata : jd_cs ? jd_rdata : 8'h9F) :
              a_zp  ? zp_q :
              l0_hit ? l0_byte : mem_rdata;
 

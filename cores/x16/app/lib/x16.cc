@@ -12,6 +12,9 @@
 #include "memops.h"
 #include "boot.h"
 #include "x16_regs.h"
+#include "x16_fatdir.h"
+#include "x16_dirdisk.h"
+#include "x16_jiffy.h"
 #include "cores.h"
 #include "engines.h"
 #include "pad.h"
@@ -64,6 +67,7 @@ struct X16Run {
     bool kshift;
     int lwait;                                            // 0 nothing, 1 a LOAD line was just entered: wait for VARTAB to move, 2 a plain wait
     uint16_t vartab0;
+    bool sd_off;                                          // Mount folder and run: the card is out until READY (an AUTOBOOT.X16 in the folder must not start instead)
 };
 // one buffer for the file, shared (one operation at a time): header + load address + the largest program
 static uint8_t prgbuf[X16_PRG_MAX];
@@ -74,6 +78,9 @@ struct X16State {
     uint8_t hiram;          // 0 = 512K, 1 = 1MB, 2 = 2MB banked RAM (CTRL b6:5, applied at the core's reset)
     bool hold;              // the reset is held
     bool run;               // the ROM is in the core
+    uint8_t jiffy;          // the setting JiffyDOS
+    bool jd_in;             // the patch is in the ROM image in the core
+    X16JiffyPatch *jd;      // for the ROM that was loaded last; null before the first
     X16Run job;
 };
 
@@ -119,6 +126,7 @@ static int op_video(CoreCtx *c, const OpArgs &a, OpOut &)
     return OPE_OK;
 }
 static int op_hiram(CoreCtx *c, const OpArgs &a, OpOut &) { x16_state(c)->hiram = (uint8_t)a.i(0); write_ctrl(c); return OPE_OK; }
+static int op_jiffy(CoreCtx *c, const OpArgs &a, OpOut &o);
 static const ArgSpec bit_arg[] = { ARG_INT("value", 0, 1) };
 static const char *const cpu_names[] = { "65C02", "65C816" };
 static const char *const speed_names[] = { "8 MHz", "10 MHz", "Fast (~18 MHz)" };   // Fast = 20 MHz clock enables; measured effective ~16.6 MHz (cores/x16/sim/run_perf.sh)
@@ -126,6 +134,7 @@ static const ArgSpec speed_arg[] = { ARG_INT("value", 0, 2) };
 static const ArgSpec ram_arg[] = { ARG_INT("value", 0, 2) };
 static const char *const vpace_names[] = { "Off", "On" };
 static const char *const hiram_names[] = { "512K", "1MB", "2MB" };
+static const char *const jiffy_names[] = { "Off", "On" };
 static const char *const video_names[] = { "NTSC 60 Hz", "PAL 50 Hz" };
 static const char *const padmap_names[] = { "Default", "Custom" };
 // The 1541 (the cbm1541 library's settings, cbm1541_desc.h) with one change: the Drive Bus ID defaults to 9 (index 1), because the X16's DOS keeps device 8 for the SD card.
@@ -142,6 +151,7 @@ static const Setting settings[] = {
     { "Disk swap delay", c1541_swap_names, 10, 0, WHEN_LIVE, "drive.set_swap_delay", 0 },
     { "LED Load Indicator", c1541_led_names, 2, 0, WHEN_LIVE, "led.load", 0 },
     { "Video system", video_names, 2, 0, WHEN_LIVE, "x16.set_video" },   // the HDMI picture's 50 / 60 Hz family and the 60 Hz raster bit (desc.toml)
+    { "JiffyDOS", jiffy_names, 2, 0, WHEN_RESET, "x16.set_jiffy" },      // appended last: the stored values keep their meaning
 };
 #define X16_NSETTINGS ((int)(sizeof(settings) / sizeof(settings[0])))
 
@@ -220,6 +230,54 @@ static void set_slot(CoreCtx *c, uint32_t slot)
     c->io->wr(X16_WBADD + 1, (uint8_t)(wb >> 8));
 }
 
+// JiffyDOS (issue #6): the patch goes into, or out of, the KERNAL bank in the core's memory, only while the machine is held; the person's rom.bin stays as it is. False: the memory reads back
+// differently.
+static void tell(CoreCtx *c, const char *what);
+static bool jiffy_apply(CoreCtx *c)
+{
+    X16State *s = x16_state(c);
+    if (!s->run || !s->jd) {
+        return true;                                          // no ROM yet: its put operation comes back here
+    }
+    if (s->jiffy && !s->jd->ok) {
+        char m[200];
+        snprintf(m, sizeof(m), "JiffyDOS stays off: this rom.bin cannot take it, %s.", s->jd->why);
+        tell(c, m);
+        return true;
+    }
+    bool want = s->jiffy != 0;
+    if (!s->hold || want == s->jd_in) {
+        return true;
+    }
+    bool ok = true;
+    set_slot(c, 0);
+    static uint8_t bank[2 * X16_SLOT_BYTES];
+    // in 8 KiB slots, whole: a piece can lie across the border
+    for (int k = 0; k < 2; k++) {
+        set_slot(c, (uint32_t)k);
+        c->io->rom_read(0, bank + k * X16_SLOT_BYTES, X16_SLOT_BYTES);
+    }
+    for (int k = 0; k < X16_JD_PIECES; k++) {
+        ok = ok && !memcmp(bank + s->jd->p[k].at, want ? s->jd->p[k].old_ : s->jd->p[k].new_, s->jd->p[k].len);
+    }
+    for (int k = 0; ok && k < X16_JD_PIECES; k++) {
+        memcpy(bank + s->jd->p[k].at, want ? s->jd->p[k].new_ : s->jd->p[k].old_, s->jd->p[k].len);
+    }
+    for (int k = 0; ok && k < 2; k++) {
+        static uint8_t back[X16_SLOT_BYTES];
+        set_slot(c, (uint32_t)k);
+        c->io->rom_write(0, bank + k * X16_SLOT_BYTES, X16_SLOT_BYTES);
+        c->io->rom_read(0, back, X16_SLOT_BYTES);
+        ok = !memcmp(back, bank + k * X16_SLOT_BYTES, X16_SLOT_BYTES);
+    }
+    set_slot(c, 0);
+    if (ok) {
+        s->jd_in = want;
+        printf("[x16] JiffyDOS %s the KERNAL (code at $%04X)\n", want ? "in" : "out of", 0xC000 + s->jd->p[0].at);
+    }
+    return ok;
+}
+
 // put op of rom.bin: the machine is held, every 8 KiB slot is written through the BASIC block and read back.
 static int op_put_rom(CoreCtx *c, const OpArgs &a, OpOut &o)
 {
@@ -253,7 +311,14 @@ static int op_put_rom(CoreCtx *c, const OpArgs &a, OpOut &o)
     }
     set_slot(c, 0);
     s->run = true;                                            // the ROM is in: written by the release
-    return OPE_OK;
+    if (!s->jd) {
+        s->jd = new X16JiffyPatch;
+    }
+    s->jd_in = false;                                         // the image as the person supplied it; the setting's operation puts the patch in, with the machine still held
+    if (!x16_jiffy_find(p, s->jd)) {
+        printf("[x16] JiffyDOS: not for this ROM: %s\n", s->jd->why);
+    }
+    return jiffy_apply(c) ? OPE_OK : OPE_FAILED;
 }
 static const ArgSpec rom_arg[] = { ARG_BLOB("data") };
 
@@ -261,6 +326,17 @@ static const RomSpec roms[2] = {
     { "ROM", { "rom.bin", 0 }, { X16_ROM_256K, X16_ROM_512K, 0 }, true, 0, "x16.put_rom" },
     CBM1541_ROM,                                              // optional: without it the machine runs and the virtual drive stays absent
 };
+
+// WHEN_RESET: the menu's change is applied while the machine is held (boot_apply_settings)
+static int op_jiffy(CoreCtx *c, const OpArgs &a, OpOut &o)
+{
+    x16_state(c)->jiffy = (uint8_t)a.i(0);
+    if (!jiffy_apply(c)) {
+        snprintf(o.msg, o.msglen, "JiffyDOS: the ROM in the core reads back differently");
+        return OPE_FAILED;
+    }
+    return OPE_OK;
+}
 
 // ---- the job ----------------------------------------------------------------------------------------------------------------------------
 static X16Run *run_of(CoreCtx *c) { return &x16_state(c)->job; }
@@ -382,6 +458,15 @@ static void reset_job(X16Run *r)
     r->kidx = 0xFF;
 }
 
+// The card that Mount folder and run took out for the boot is back.
+static void sd_back(CoreCtx *c)
+{
+    if (run_of(c)->sd_off) {
+        run_of(c)->sd_off = false;
+        sec_reannounce(c);
+    }
+}
+
 // Run PRG (the operation's half): the file is read and checked, the machine reset (boot_cold_reset: the reset-time settings go in while it is held), the job queued.
 static int run_queue(CoreCtx *c, const char *path, char *msg, int msglen)
 {
@@ -446,6 +531,7 @@ static bool ready_check(CoreCtx *c, X16Run *r)
         r->ready_at = r->ran_ms;
     } else if (r->ran_ms > X16_READY_MS + X16_GIVEUP_MS) {
         r->job = 0;
+        sd_back(c);
         tell(c, "The machine did not reach READY: nothing was started (are the ROMs the right ones?)");
     }
     return false;
@@ -538,6 +624,7 @@ static void run_service(CoreCtx *c)
         if (!ready_check(c, r) || r->job != 1) {
             return;
         }
+        sd_back(c);                                           // CMDR-DOS finds the card at the program's first access
         char msg[200];
         msg[0] = 0;
         X16Placed res;
@@ -581,6 +668,75 @@ static int op_load(CoreCtx *c, const OpArgs &a, OpOut &o)
     return OPE_OK;
 }
 static const ArgSpec path_arg[] = { ARG_PATH("path") };
+// Mount folder and run (issue #8): the program's folder becomes the SD card, then as Run PRG. The program finds its files on device 8, in the root.
+static int op_dir_run(CoreCtx *c, const OpArgs &a, OpOut &o)
+{
+    char dir[FS_PATH_MAX];
+    uint32_t size;
+    snprintf(dir, sizeof(dir), "%s", a.s(0));
+    char *sl = strrchr(dir, '/');
+    if (!sl || sl == dir) {
+        snprintf(o.msg, o.msglen, "The program is not in a folder of a medium.");
+        return OPE_FAILED;
+    }
+    sl[1] = 0;                                                // "<folder>/" and no size: the engine's form of a folder with the default size
+    if (read_prg(c, a.s(0), &size, o.msg, o.msglen) || sec_mount_folder(c, 0, dir, o.msg, o.msglen) || run_queue(c, a.s(0), o.msg, o.msglen)) {
+        return OPE_FAILED;
+    }
+    c->io->wr(X16_SD_MOUNT, 0);
+    run_of(c)->sd_off = true;
+    return OPE_OK;
+}
+// Mount folder as SD card: "<folder>/<size in GB>" (the size can be empty). With a reset: CMDR-DOS keeps what it knows of the card before (its free cluster search, the open directory) and would
+// write that onto the new one.
+static int op_mount_folder(CoreCtx *c, const OpArgs &a, OpOut &o)
+{
+    if (sec_mount_folder(c, 0, a.s(0), o.msg, o.msglen)) {
+        return OPE_FAILED;
+    }
+    char m[200];
+    snprintf(m, sizeof(m), "SD card: %s", o.msg);
+    if (boot_cold_reset(c, o.msg, o.msglen)) {
+        return OPE_FAILED;
+    }
+    snprintf(o.msg, o.msglen, "%s", m);
+    return OPE_OK;
+}
+// Mount folder as disk: "<folder>/<disk name>"; the drive library mounts the image x16_dirdisk.cc makes of the folder, read only.
+static int op_folder_disk(CoreCtx *c, const OpArgs &a, OpOut &o)
+{
+    char dir[FS_PATH_MAX], img[FS_PATH_MAX], spec[FS_PATH_MAX + 4];
+    snprintf(dir, sizeof(dir), "%s", a.s(0));
+    char *sl = strrchr(dir, '/');
+    if (!sl || sl == dir) {
+        snprintf(o.msg, o.msglen, "Choose a folder on a medium.");
+        return OPE_FAILED;
+    }
+    *sl = 0;
+    c->fs = x16_dirdisk_fs(c->fs);
+    if (!x16_dirdisk_path(dir, sl + 1, img, sizeof(img))) {
+        snprintf(o.msg, o.msglen, "The folder's path is too long.");
+        return OPE_FAILED;
+    }
+    snprintf(spec, sizeof(spec), "ro %s", img);
+    if (cbm1541_slot_mount(c, spec, o.msg, o.msglen)) {
+        return OPE_FAILED;
+    }
+    const char *n = x16_dirdisk_notice();
+    if (n) {
+        tell(c, n);
+    }
+    return OPE_OK;
+}
+// The disk name the menu suggests: the folder's own, sixteen characters at most.
+static const char *folder_name(CoreCtx *c)
+{
+    static char t[17];
+    const char *sl = strrchr(c->media_dir, '/');
+    snprintf(t, sizeof(t), "%s", sl ? sl + 1 : "");
+    return t;
+}
+static const ArgSpec folder_arg[] = { ARG_STRING("path", 255) };
 static const char *prg_name(CoreCtx *c) { return run_of(c)->program[0] ? run_of(c)->program : 0; }
 static const char *prg_pending(CoreCtx *c) { return run_of(c)->job ? (run_of(c)->job == 2 ? "type" : "run") : 0; }
 
@@ -588,6 +744,8 @@ static const char *prg_pending(CoreCtx *c) { return run_of(c)->job ? (run_of(c)-
 static int x16_init(CoreCtx *c, char *, int)
 {
     X16State *s = x16_state(c);
+    c->fs = x16_dirdisk_fs(c->fs);                            // before the drive is made and the stored mounts are restored
+    sd_back(c);
     s->job.job = 0;                                           // a reset ends a program or a typed script that was still waiting (a key still down is let go by the service)
     s->hold = true;                                           // run stays: a cold reset restarts the machine on the ROM that is in the DDR2;
     write_ctrl(c);                                            // the ROM put op clears run itself while it loads (reload)
@@ -618,6 +776,9 @@ static int op_service(CoreCtx *c, const OpArgs &, OpOut &o)
         o.more = true;
     }
     sec_idle(c);                                              // the idle sync of a written image
+    if (const char *n = x16_fatdir_notice()) {                // what the folder card could not save
+        tell(c, n);
+    }
     run_service(c);                                           // Run PRG / Mount & Run: waits for READY while the machine runs, places the program, types
     if (cbm1541_service(c)) {                                 // the 1541's write-back and poll (T104.1 D15)
         o.more = true;
@@ -649,12 +810,15 @@ static const OpBind file_bind[] = { B_FILE("path") };
 static const FileAction prg_actions[] = {
     { "Run PRG", "x16.run_prg", file_bind, 1, true, 0, 0 },
     { "Load PRG (no reset, no start)", "x16.load_prg", file_bind, 1, false, 0, 0 },
+    { "Mount folder and run", "x16.mount_dir_run", file_bind, 1, true, 0, 0 },
 };
 static const OpBind sd0[] = { B_INT("unit", 0) };
 static const OpBind mnt_reset[] = { B_FILE("path") };
 static const OpBind mnt[] = { B_FILE("path"), B_INT("unit", 0) };
 
-static const Task tasks[6 + CBM1541_NTASKS] = {
+static const OpBind mnt_folder[] = { B_TEXT("path") };
+#define X16_NTASKS (8 + CBM1541_NTASKS)
+static const Task tasks[X16_NTASKS] = {
     { "Reset",              "machine.cold_reset",  0, 0, true },
     { "Reload ROMs, reset", "machine.reload_roms", 0, 0, true },
     { "Show frame stats",   "x16.stats",           0, 0, false },
@@ -662,6 +826,8 @@ static const Task tasks[6 + CBM1541_NTASKS] = {
     { "Map buttons, pad 1", "menu.pad_map_1",      0, 0, false, 0, 0, false, 0, "input" },
     { "Map buttons, pad 2", "menu.pad_map_2",      0, 0, false, 0, 0, false, 0, "input" },
     CBM1541_TASKS,
+    { "Mount folder as SD card", "x16.mount_folder", mnt_folder, 1, true, "Size of the card in GB", "sectors.folder.offer", true, "Use this folder" },
+    { "Mount folder as disk", "x16.mount_folder_disk", mnt_folder, 1, false, "Name of the disk", "x16.folder.name", true, "Use this folder" },
 };
 
 static const FileAction img_actions[] = {
@@ -670,18 +836,21 @@ static const FileAction img_actions[] = {
 };
 // The disk images, the library's own tables (the repo's T206 rule: the same Run Disk beside Mount Disk in every core, with a type_op).
 static const FileType filetypes[] = {
-    { ".prg", prg_actions, 2 }, { ".p00", prg_actions, 2 },
+    { ".prg", prg_actions, 3 }, { ".p00", prg_actions, 3 },
     { ".img", img_actions, 2 }, { ".bin", img_actions, 2 }, { ".sdcard", img_actions, 2 },
     CBM1541_FILETYPES,
 };
 static const MediaSlot media[] = {
     { "Program", "x16.program", 0, 0, 0 },
-    { "SD", "x16.sd.image", "sectors.eject", sd0, 1, 0, ".img,.bin,.sdcard", "Mount SD image", 0, 0 },
-    CBM1541_MEDIA,
+    { "SD", "x16.sd.image", "sectors.eject", sd0, 1, 0, ".img,.bin,.sdcard", "Mount SD image", "Mount folder as SD card", "Mount folder as SD card" },
+    // CBM1541_MEDIA with the folder in the lists
+    { "Drive {Drive Bus ID}:", "drive.drive_a.image", "drive.eject", c1541_bind_slot, 1, 0, ".d64,.g64", "Mount Disk",
+      "Mount folder as disk,Create blank D64,Create blank G64", "Mount folder as disk,Save Disk as D64,Save Disk as G64,Reset Drive" },
 };
 
 static void x16_register(OpRegistry &r)
 {
+    sec_set_folderhd(x16_fatdir_table());                     // the sector engine's folder disk is the FAT32 card (the Amiga's library folderhd is not linked here)
     r.contributor("x16");
     r.add_op("x16.put_rom", rom_arg, 1, op_put_rom);
     r.add_op("x16.set_cpu", bit_arg, 1, op_cpu);
@@ -695,6 +864,11 @@ static void x16_register(OpRegistry &r)
     r.add_op("x16.type_script", text_arg, 1, op_type);
     r.add_op("x16.run_prg", path_arg, 1, op_run);
     r.add_op("x16.load_prg", path_arg, 1, op_load);
+    r.add_op("x16.mount_dir_run", path_arg, 1, op_dir_run);
+    r.add_op("x16.mount_folder", folder_arg, 1, op_mount_folder);
+    r.add_op("x16.mount_folder_disk", folder_arg, 1, op_folder_disk);
+    r.add_op("x16.set_jiffy", bit_arg, 1, op_jiffy);
+    r.add_state("x16.folder.name", folder_name);
     r.add_state("x16.program", prg_name);
     r.add_state("x16.pending", prg_pending);
     r.add_state("x16.sd.image", sec_state<0>);
@@ -717,7 +891,7 @@ const CoreDesc x16_desc = {
     1,
     roms, 2,
     settings, X16_NSETTINGS,
-    tasks, 6 + CBM1541_NTASKS,
+    tasks, X16_NTASKS,
     filetypes, 5 + CBM1541_NFILETYPES,
     media, 3,
     // 640 x 480 at scale 2 is 1280 x 960, centred on 1920 x 1080: x0 = 320, y0 = 60

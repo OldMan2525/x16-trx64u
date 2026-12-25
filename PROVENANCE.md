@@ -1,6 +1,6 @@
 # Provenance
 
-Every third-party or derived part of this repository: where it comes from, under which terms, what we changed. State: 2026-12-01.
+Every third-party or derived part of this repository: where it comes from, under which terms, what we changed. State: 2026-12-25.
 The short record is `NOTICE` (and `cores/x16/rtl/NOTICE`, `cores/x16/rtl/SHA256SUMS.pristine`); this file adds the terms as written in each file's header.
 Rights holders who see a problem with any part listed here: please contact us, and we remove the part concerned.
 
@@ -130,9 +130,9 @@ Not read by the build: src/vera/top.v, main_ram.v, video/* (see `cores/x16/core_
 
 ## 2. Copied from TRX64U-MultiCore
 
-Copied from TRX64U-MultiCore (https://github.com/Jondalar/TRX64U-MultiCore, tag v0.3.5, commit c3435dcf) by Alex Damhuis, GPL-3.0-or-later.
+Copied from TRX64U-MultiCore (https://github.com/Jondalar/TRX64U-MultiCore, tag v0.3.7, commit d33b827f) by Alex Damhuis, GPL-3.0-or-later.
 
-Applies to `cores/x16/mono/host/` (regenerated for core v0.3.5 from `cores/snes/mono/host` of tag v0.3.5 by `cores/x16/tools/gen_mono.py`; `cores/x16/mono/host/FROM`
+Applies to `cores/x16/mono/host/` (regenerated for core v0.3.7 from `cores/snes/mono/host` of tag v0.3.7 by `cores/x16/tools/gen_mono.py`; `cores/x16/mono/host/FROM`
 is the record). Files edited after the copy, per `FROM`: top.v (mmcm_ddr CLKOUT3_DIVIDE 40 to BUFG clk_m = 25 MHz, port clk_m on the layer-2 instance), pins.xdc (clk_m in the
 asynchronous clock groups), and bootrom_pkg.vhd, which is the tree's `host/bootrom_core_pkg.vhd` (the core boot ROM). The menu overlay
 (overlay.v, mem/) is in the copy but replaced at build time by `cores/x16/mono/stubs/overlay_stub.v`. Headers are unchanged. sha256 of Alex's pristine files: TODO(user): not
@@ -178,4 +178,4 @@ The s816 files are renamed copies (entities and file names changed by the vendor
 ## 3. Written for this project
 
 `cores/x16/rtl/trx/` (except x16_sd.v above), `cores/x16/app/`, `cores/x16/sim/`, `cores/x16/tools/` (gen_mono.py derives from Alex's SNES large core, see section 2), `synth_check.tcl`,
-`core_sources.tcl`, `docs/`: OldMan2525, with Claude (Anthropic) as coding assistant; GPL-3.0 (`LICENSE`).
+`core_sources.tcl`, `docs/`: OldMan2525; GPL-3.0 (`LICENSE`).

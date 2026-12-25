@@ -13,3 +13,6 @@ Changed: rtl/trx/x16_bus.v / x16_cpu.v: VPB model (vector pull forces ROM bank 0
 Changed: rtl/trx/x16_machine.v: jt51 reset (ym_rst) stretched to >= 2048 clk_m after the machine reset (jt51_sh needs ~500 clk of reset to flush; SMC reset is 200 clk, bench reset 20 clk): own glue, not in rtl/src.
 Added: rtl/trx/x16_sd.v = cores/zxnext/trx/zxn_sd.v of this project's TRX64U-MultiCore tree (OldMan2525 fork, same author, no upstream code) with the SPI bit level rewritten for VERA's spictrl and the module moved to clk_m; rtl/trx/x16_sdmv.v (line mover, replaces zxn_mem's SD job) and x16_sdif.v are own code.
 Removed: the temporary audio diagnostic x16_adiag ($9F60-$9F6F is open bus again).
+
+JiffyDOS (issue #6): rtl/trx/x16_jiffy.v and app/jiffy/x16_jiffy.s are own work. The protocol's bit order and cell times are facts read from sd2iec (src/iec.c, src/lpc17xx/fastloader-ll.c) and the MEGA65
+Open ROMs (doc/Protocol-JiffyDOS.md); no code of either, and nothing of a JiffyDOS ROM, is in this repository. JiffyDOS is a product name of its owner; a drive ROM is not supplied.

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Applies the registration of the Commander X16 core to a TRX64U-MultiCore v0.3.5 checkout (every edit also applies to v0.3.4).
+"""Applies the registration of the Commander X16 core to a TRX64U-MultiCore v0.3.7 checkout (every edit also applies to v0.3.5).
 
   python3 cores/x16/tools/register.py [--root <checkout>] [--no-logos]
 
-What a v0.3.5 core needs outside its own folder: the row of tools/check_core_id.py, the logo text and contact sheet order of tools/core_logos/build.py, the rows of
+What a v0.3.7 core needs outside its own folder: the row of tools/check_core_id.py, the logo text and contact sheet order of tools/core_logos/build.py, the rows of
 tools/release_notes_mc.py, and the ROM rows of the host's table host/app/lib/romreq_table.inc (the unit x16_romreq of cores/x16/app/tests compares them with the
 descriptor). Nothing in coreapp/ (D24: no per-core files there); the core's app is cores/x16/app.
 Each edit is matched exactly once (the old text must occur once); an edit whose new text is already there is skipped, so a second run changes nothing.
@@ -44,12 +44,12 @@ EDITS = [
      '    "snes": [\n        "Needs no ROM file',
      '    "x16": [\n'
      '        "Needs the X16 system ROM in `cores/x16/roms/` as `rom.bin` (262,144 bytes; 524,288 also accepted). It is not shipped. The application writes it into the core in 8 KiB steps and reads every step back; a mismatch stops the start with a message.",\n'
-     '        "Settings: **CPU** (65C02 or 65C816, applied at a reset), **Speed** (8 MHz, 10 MHz, or Fast: 20 MHz clock enables, about 16 MHz effective; IEC traffic always runs at 8 MHz), **VERA pacing**, **High RAM** (512K, 1MB, 2MB) and **Video system** (NTSC 60 Hz or PAL 50 Hz).",\n'
-     '        "The SD card of the X16 is an image file (Mount SD image); the 1541 on the IEC bus has Bus ID 9 by default because the X16 keeps 8 for the SD card. USB pads are the two SNES pads of the joystick port, the keyboard is the C64 keyboard (SMC model), the USB mouse is the X16 mouse.",\n'
+     '        "Settings: **CPU** (65C02 or 65C816, applied at a reset), **Speed** (8 MHz, 10 MHz, or Fast: 20 MHz clock enables, about 16 MHz effective; IEC traffic always runs at 8 MHz), **VERA pacing**, **High RAM** (512K, 1MB, 2MB), **Video system** (NTSC 60 Hz or PAL 50 Hz) and **JiffyDOS** (off by default; the fast serial protocol for a drive that has it: an SD2IEC, or a 1541 with a JiffyDOS ROM you supply; applied at a reset, your `rom.bin` is not changed).",\n'
+     '        "The SD card of the X16 is an image file (Mount SD image) or a folder of the stick (Home, SD, Mount folder as SD card; what the X16 writes goes back into the folder; or Mount folder and run on a `.prg`). A folder can also be the disk in the 1541 (Mount folder as disk, read only, 664 blocks); the 1541 on the IEC bus has Bus ID 9 by default because the X16 keeps 8 for the SD card. USB pads are the two SNES pads of the joystick port, the keyboard is the C64 keyboard (SMC model), the USB mouse is the X16 mouse.",\n'
      '    ],\n    "snes": [\n        "Needs no ROM file'),
     ("tools/release_notes_mc.py",
      '    "snes": "`.sfc` `.smc` (Run;',
-     '    "x16": "`.prg` `.p00` (Run PRG, Load PRG); `.img` `.bin` `.sdcard` (Mount SD image and reset, Mount SD image: a whole SD card image, written back into the file); `.d64` `.g64` (drive A on the IEC bus).",\n'
+     '    "x16": "`.prg` `.p00` (Run PRG, Load PRG, Mount folder and run); `.img` `.bin` `.sdcard` (Mount SD image and reset, Mount SD image: a whole SD card image, written back into the file); `.d64` `.g64` (drive A on the IEC bus).",\n'
      '    "snes": "`.sfc` `.smc` (Run;'),
     ("tools/release_notes_mc.py",
      '    "snes": "**Super Nintendo (large core):**',

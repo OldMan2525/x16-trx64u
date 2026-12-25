@@ -4,7 +4,7 @@ Condensed from the former plan and build-steps documents.
 
 ## Architecture
 - Core id `x16`, large (flat, `.cfw`) core: VERA's 128 KB VRAM alone is 32 RAMB36, over the DFX budget.
-  Overlay of the TRX64U-MultiCore 0.3.5 tree (0.2.x up to v0.2.1); descriptor `cores/x16/mono/core.toml`.
+  Overlay of the TRX64U-MultiCore 0.3.7 tree (0.2.x up to v0.2.1); descriptor `cores/x16/mono/core.toml`.
 - CPU: hoglet67 65C02 and the P65C816 both instantiated, chosen at reset (`x16_cpu.v`); 8 or 10 MHz via an NCO clock enable.
 - Video: VERA (VGA path only), 640x480 RGB444 to a DDR2 frame writer. Audio: jt51 (YM2151) and VERA PSG.
 - Memory: low RAM, 512 KB banked RAM and the ROM live in DDR2 behind a line cache that holds the CPU on a miss.
@@ -24,9 +24,9 @@ Condensed from the former plan and build-steps documents.
 - Temporary audio diagnostic port was removed ($9F60-$9F6F is open bus again).
 TODO(user): review against the latest board results.
 
-## Build steps (large core, in a TRX64U-MultiCore v0.3.5 tree)
+## Build steps (large core, in a TRX64U-MultiCore v0.3.7 tree)
 Run one Vivado job at a time.
-1. Checkout of tag v0.3.5 on a new branch; `rsync -a --delete <this repo>/cores/x16/ <tree>/cores/x16/`;
+1. Checkout of tag v0.3.7 on a new branch; `rsync -a --delete <this repo>/cores/x16/ <tree>/cores/x16/`;
    `python3 cores/x16/tools/gen_mono.py --check` (must print `gen_mono --check: identical`); `python3 cores/x16/tools/register.py --no-logos`;
    commit (`build_core.sh` refuses untracked files).
 2. Checks without Vivado: `python3 tools/core_toml.py --check`, `python3 tools/contract_ports.py --check`, `CA_GROUP=x16 tests/coreapp/run.sh`.
@@ -34,3 +34,6 @@ Run one Vivado job at a time.
 3. `bash cores/x16/tools/build_ownapp.sh x16 <tree>`: flat bitstream (build_core.sh), the core's own app (tools/sdk_core_app.sh),
    pack (tools/pack_large_cor.sh). Output `~/trx64-artifacts/x16-<sha8>-ownapp.cor`; rename to `x16.cor` for a release.
 - v0.3.5 (2026-12-20): build x16-def9de31, WNS +0.193 ns, board test passed (video 60/50 Hz on HDMI and A/V, all features).
+- v0.3.7 (2026-12-25): bitstream x16-9287ba12, WNS +0.205 ns; the app was relinked after it (JiffyDOS waits, no gateware change). Board tests passed: regression, folder as SD card, Mount folder and run, folder
+  as disk, JiffyDOS loads with a plain and with a JiffyDOS 1541 ROM.
+- JiffyDOS bench: `cores/x16/sim/run_jiffy.sh` (`FULL=1` with a local `sim/rom/rom.bin`: the real KERNAL on the whole machine). `app/jiffy/gen.py` needs cc65.

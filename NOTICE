@@ -10,7 +10,10 @@ Upstream (cores/x16/rtl/src, pristine; changes only by patch files in cores/x16/
   jotego/jt51  https://github.com/jotego/jt51 @ 2ca6601e6e69e1a3a529920506ee0657ccd30513  (Jose Tejada, GPL-3.0-or-later)
   P65C816 (MiSTer SNES, srg320) and via6522.v (Thomas Skibo, BSD-2-Clause): via TRX64U-MultiCore 0.2.0, upstream commits TODO(user)
 
-Copied from TRX64U-MultiCore (https://github.com/Jondalar/TRX64U-MultiCore, tag v0.3.5, commit c3435dcf) by Alex Damhuis, GPL-3.0-or-later.
+JiffyDOS support (cores/x16/rtl/trx/x16_jiffy.v, cores/x16/app/jiffy, cores/x16/app/lib/x16_jiffy.*) is own work; no code of a JiffyDOS ROM is included. Protocol times are facts read from
+sd2iec, the MEGA65 Open ROMs documentation and the MEGA65's iec_serial.vhdl. The app finds the places to patch in the user's KERNAL by short instruction patterns (x16_jiffy.cc). JiffyDOS is a product name of its owner.
+
+Copied from TRX64U-MultiCore (https://github.com/Jondalar/TRX64U-MultiCore, tag v0.3.7, commit d33b827f) by Alex Damhuis, GPL-3.0-or-later.
   Applies to cores/x16/mono/host/ (FROM there is the record); its hdmi_enc/ keeps the MIT (Sameer Puri) and Apache-2.0 notices.
 Copied from TRX64U-MultiCore (https://github.com/Jondalar/TRX64U-MultiCore, commit 07729bd583780d64f209d94b502e1a6ef45e1f17 [TODO(user): confirm; no source commit is recorded for these files, 07729bd is the tip of the checked clone, 2026-12-01]) by Alex Damhuis, GPL-3.0-or-later.
   Applies to cores/x16/rtl/src/s816, cores/x16/rtl/src/via and the files derived from Alex's tree (PROVENANCE.md section 2).

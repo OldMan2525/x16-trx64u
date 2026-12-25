@@ -16,6 +16,8 @@
 #include "engines.h"
 #include "x16_regs.h"
 #include "cbm_prg.h"
+#include "sectors.h"
+#include "jiffy_rom.h"
 
 extern const CoreDesc x16_desc;                   // the X16 is its own app (cores/x16/app/lib), cores.h lists the shared app's cores
 const CoreDesc *const core_table[] = { &x16_desc, 0 };
@@ -369,7 +371,8 @@ int main()
                 const FileType &f = x16_desc.filetypes[i];
                 if (!strcmp(f.ext, ".prg") || !strcmp(f.ext, ".p00")) {
                     found++;
-                    CHECK_EQ(f.nactions, 2);
+                    CHECK_EQ(f.nactions, 3);
+                    CHECK_STR(f.actions[2].op, "x16.mount_dir_run");
                     CHECK_STR(f.actions[0].label, "Run PRG");
                     CHECK_STR(f.actions[0].op, "x16.run_prg");
                     CHECK(f.actions[0].closes_menu);
@@ -377,6 +380,105 @@ int main()
                 }
             }
             CHECK_EQ(found, 2);
+        }
+        // ---- a folder as the SD card (issue #8) ---------------------------------------------------------------------------------------
+        auto card = [](Rig &r) { return (r.io.regs[X16_SD_MOUNT] & 1) ? (uint32_t)(r.io.regs[X16_SD_MOUNT + 4] | r.io.regs[X16_SD_MOUNT + 5] << 8 | r.io.regs[X16_SD_MOUNT + 6] << 16 | r.io.regs[X16_SD_MOUNT + 7] << 24) : 0u; };
+        {   // Mount folder as SD card: "<folder>/<GB>", the card's size in sectors in the core, the machine reset; the state names the folder; a new start would mount it again (the slot's spec)
+            Rig r; r.io.regs[X16_FEAT] = 1; r.fs.put(ROMPATH, image(262144)); Ui ui; CHECK(r.boot(&ui));
+            r.fs.put("/usb0/x16/game.prg", basic_prg(0x0801));
+            int rel0 = r.io.reset_releases;
+            OpResult res;
+            CHECK_EQ(runop(r, "x16.mount_folder", "path", "/usb0/x16/2", &res), OPE_OK);
+            CHECK_EQ(card(r), 4u << 20);
+            CHECK_EQ(r.io.reset_releases, rel0 + 1);
+            CHECK_STR(ops_state(&r.c, "x16.sd.image"), "x16 (folder)");
+            CHECK_STR(r.c.eng->sec.unit[0].spec, "folder /usb0/x16, 2 GB");
+            // the core asks for sector 0 through the mailbox: the MBR
+            r.io.regs[X16_MBOX_STATUS] = 1;
+            for (int i = 0; i < 4; i++) r.io.regs[X16_MBOX_LBA + i] = 0;
+            CHECK_EQ(sec_service(&r.c, 1), 1);
+            CHECK(r.io.ddr[X16_W_STAGE + 510] == 0x55 && r.io.ddr[X16_W_STAGE + 511] == 0xAA && r.io.ddr[X16_W_STAGE + 450] == 0x0C);
+            r.io.regs[X16_MBOX_STATUS] = 0;
+            CHECK_EQ(runop(r, "x16.mount_folder", "path", "/usb0/x16/", &res), OPE_OK);          // no size: 1 GB
+            CHECK_EQ(card(r), 2u << 20);
+            CHECK_EQ(runop(r, "x16.mount_folder", "path", "/usb0/nothing/1", &res), OPE_FAILED);
+            CHECK_EQ(card(r), 2u << 20);                                                       // the old card stays
+            char m[200];
+            CHECK_EQ(sec_eject(&r.c, 0, m, sizeof(m)), 0);
+            CHECK_EQ(r.fs.open_files, 0);
+        }
+        {   // Mount folder and run: the program's folder is the card, but the card is out while the machine boots (AUTOBOOT.X16 must not start) and back before the program goes in
+            Rig r; r.io.regs[X16_FEAT] = 1; r.fs.put(ROMPATH, image(262144)); Ui ui; CHECK(r.boot(&ui));
+            r.fs.put("/usb0/x16/game.prg", basic_prg(0x0801));
+            r.fs.put("/usb0/x16/AUTOBOOT.X16", basic_prg(0x0801));
+            OpResult res;
+            CHECK_EQ(runop(r, "x16.mount_dir_run", "path", "/usb0/x16/game.prg", &res), OPE_OK);
+            CHECK_STR(ops_state(&r.c, "x16.sd.image"), "x16 (folder)");
+            CHECK_EQ(card(r), 0u);
+            machine_up(r, 0x0801);
+            serve(r, 3000);
+            CHECK_EQ(card(r), 0u);
+            serve(r, 500);
+            CHECK_EQ(card(r), 2u << 20);
+            CHECK_EQ(mem16(r, X16_W_LOWRAM_T + 0x0801), 0x080Bu);
+            Typed ty; serve(r, 2500); ty.take(r.io);
+            CHECK_STR(ty.s.c_str(), "RUN\r");
+            // a reset before READY brings the card back too
+            CHECK_EQ(runop(r, "x16.mount_dir_run", "path", "/usb0/x16/game.prg", &res), OPE_OK);
+            CHECK_EQ(card(r), 0u);
+            OpResult q; memset(&q, 0, sizeof(q));
+            CHECK_EQ(ops_call(&r.c, "machine.cold_reset", 0, 0, &q), OPE_OK);
+            CHECK_EQ(card(r), 2u << 20);
+            // a program that cannot run leaves the card as it is
+            r.fs.put("/usb0/other/bad.prg", { 1 });
+            CHECK_EQ(runop(r, "x16.mount_dir_run", "path", "/usb0/other/bad.prg", &res), OPE_FAILED);
+            CHECK_STR(ops_state(&r.c, "x16.sd.image"), "x16 (folder)");
+        }
+        {   // the menu's folder tasks: the folder is picked, then a text asked; the disk's name is suggested from the folder
+            Rig r; r.fs.put(ROMPATH, image(262144)); Ui ui; CHECK(r.boot(&ui));
+            snprintf(r.c.media_dir, sizeof(r.c.media_dir), "/usb0/Games and more things");
+            CHECK_STR(ops_state(&r.c, "x16.folder.name"), "Games and more t");
+            int n = 0;
+            for (int i = 0; i < x16_desc.ntasks; i++) { const Task &t = x16_desc.tasks[i]; if (!strncmp(t.label, "Mount folder", 12)) { n++; CHECK(t.pick_dir && t.ask && t.ask_state); CHECK_STR(t.pick_label, "Use this folder"); } }
+            CHECK_EQ(n, 2);
+            CHECK(r.c.fs != &r.fs);                                        // the folder disks are in front of the file system
+            uint64_t sz; bool d;
+            r.fs.put("/usb0/g/a.prg", { 1, 8, 0, 0 });
+            CHECK(r.c.fs->stat("/usb0/g/G [folder].d64", &sz, &d) && sz == 174848);
+        }
+        auto jset = [](Rig &r, int v) { for (int i = 0; i < x16_desc.nsettings; i++) if (!strcmp(x16_desc.settings[i].key, "JiffyDOS")) { CHECK_EQ(i, x16_desc.nsettings - 1); CHECK_EQ(x16_desc.settings[i].def, 0); r.st->set(i, v); } };
+        // ---- JiffyDOS (issue #6) -------------------------------------------------------------------------------------------------------
+        {   // off: the ROM as supplied. On: applied at the next reset while the machine is held, off again: the ROM as supplied; the person's file never changes
+            Rig r;
+            std::vector<uint32_t> hk;
+            std::vector<uint8_t> img = jrom::make(262144, &hk);
+            r.fs.put(ROMPATH, img);
+            Ui ui; CHECK(r.boot(&ui));
+            auto rom_is = [&](const std::vector<uint8_t> &v) { return !memcmp(r.io.core_rom.data(), v.data(), v.size()); };
+            CHECK(rom_is(img));
+            CHECK_EQ(r.call("x16.set_jiffy", 1), OPE_OK);
+            CHECK(rom_is(img));                                            // the machine runs: not now
+            OpResult q; memset(&q, 0, sizeof(q));
+            static X16JiffyPatch p;
+            CHECK(x16_jiffy_find(img.data(), &p));
+            std::vector<uint8_t> with = img;
+            for (auto &x : p.p) memcpy(&with[x.at], x.new_, x.len);
+            jset(r, 1);
+            CHECK_EQ(ops_call(&r.c, "machine.cold_reset", 0, 0, &q), OPE_OK);
+            CHECK(rom_is(with));
+            CHECK_EQ(ops_call(&r.c, "machine.reload_roms", 0, 0, &q), OPE_OK);
+            CHECK(rom_is(with));
+            jset(r, 0);
+            CHECK_EQ(ops_call(&r.c, "machine.cold_reset", 0, 0, &q), OPE_OK);
+            CHECK(rom_is(img));
+            CHECK(r.fs.files["/sd/cores/x16/roms/rom.bin"] == img);
+        }
+        {   // a ROM the patch does not know: said, and the machine starts without
+            Rig r; r.fs.put(ROMPATH, image(262144)); Ui ui;
+            jset(r, 1);
+            CHECK(r.boot(&ui));
+            CHECK(!memcmp(r.io.core_rom.data(), image(262144).data(), 262144));
+            CHECK(r.c.notice_pending && strstr(r.c.notice, "JiffyDOS stays off"));
         }
     }
     DONE("test_x16");

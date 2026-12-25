@@ -30,7 +30,7 @@ static void golden(const CoreDesc *d0, const char *name)
 {
     const CoreDesc *d = d0;
     MenuTree t;
-    menu_build(d, &t, true, false, 0);
+    menu_build(d, &t, true, 0);
     static char buf[262144];                             // a tree is a few hundred entries (the largest held 368; 32 KiB no longer held it)
     int n = menu_dump(d, &t, buf, sizeof(buf));
     CHECK(n > 0);
@@ -52,7 +52,7 @@ static void golden(const CoreDesc *d0, const char *name)
 static std::string task_place(const CoreDesc *d, const char *label)
 {
     MenuTree t;
-    menu_build(d, &t, true, false, 0);
+    menu_build(d, &t, true, 0);
     for (int a = 0; a < t.nareas; a++) {
         for (int b = 0; b < t.a[a].ntabs; b++) {
             const MenuTab &tb = t.a[a].tabs[b];
@@ -87,7 +87,7 @@ static void every_item_once(const CoreDesc *d0)
 {
     const CoreDesc *d = d0;
     MenuTree t;
-    menu_build(d, &t, true, false, 0);
+    menu_build(d, &t, true, 0);
     int seen_task = 0, seen_media = 0, seen_set = 0, seen_info = 0, seen_browser = 0, seen_fixed = 0, seen_mset = 0;
     int in_tabs = 0;
     for (int a = 0; a < t.nareas; a++) {
@@ -198,7 +198,7 @@ int main(int, char **argv)
                     const FileAction &a = ft.actions[k];
                     mounts = mounts || !strncmp(a.label, "Mount", 5);
                     runs = runs || (a.op && !strcmp(a.op, "drive.mount_run"));
-                    starts = starts || strstr(a.label, "and cold start") || strstr(a.label, "and reset");
+                    starts = starts || strstr(a.label, "and cold start") || strstr(a.label, "and reset") || strstr(a.label, "folder and run");
                 }
                 if (!mounts || !strcmp(ft.ext, ".hdf") || *p == &testcore::desc) continue;     // a hard disk image has nothing to run; the made-up core is no machine
                 const Ref *ref = 0;
@@ -221,7 +221,7 @@ int main(int, char **argv)
             }
         }
         printf("T206: walked %d CBM image types, %d others\n", seen_cbm, seen_other);
-        CHECK(seen_cbm >= 2 && seen_other == 3);                    // the walk saw the two CBM image types (.d64, .g64) and the three SD card image types (.img, .bin, .sdcard: Mount SD image and reset)
+        CHECK(seen_cbm >= 2 && seen_other == 5);                    // the walk saw the two CBM image types (.d64, .g64), the three SD card image types (.img, .bin, .sdcard: Mount SD image and reset) and the programs (.prg, .p00: Mount folder and run)
     }
 
     // T184 D3: the WiFi is set in the host. A core keeps no WiFi key of its own (no "WiFi ...", no "Wi-Fi SSID" / "Wi-Fi Password": the host's settings are the store's)
@@ -235,7 +235,7 @@ int main(int, char **argv)
             CHECK(strncasecmp(k, "WiFi", 4) && strncasecmp(k, "Wi-Fi", 5));
         }
         MenuTree t;
-        menu_build(d, &t, true, false, 0);
+        menu_build(d, &t, true, 0);
         int rows = 0;
         for (int i = 0; i < t.n; i++) {
             const MenuEntry &e = t.e[i];
@@ -261,7 +261,7 @@ int main(int, char **argv)
             const MenuMerge *mm = 0;
             const CoreDesc *d = *p;
             MenuTree t;
-            menu_build(d, &t, true, false, mm);
+            menu_build(d, &t, true, mm);
             n205++;
             int f5 = -1, f8 = -1, f1 = -1;
             for (int a = 0; a < t.nareas; a++) {
@@ -371,7 +371,7 @@ int main(int, char **argv)
         CHECK(d64 && !strcmp(d64->actions[d64->nactions - 1].label, "Browse Disk") && !strcmp(d64->actions[d64->nactions - 1].op, "menu.browse"));
         int asked = 0;
         for (int i = 0; i < x16_desc.ntasks; i++) asked += x16_desc.tasks[i].ask != 0;
-        CHECK_EQ(asked, 4);                                                // Create D64 / G64, Save as D64 / G64
+        CHECK_EQ(asked, 6);                                                // Create D64 / G64, Save as D64 / G64, Mount folder as SD card (its size), Mount folder as disk (its name)
         CHECK_STR(x16_desc.run_op, "x16.run_prg");
     }
     // golden menu lists
@@ -384,7 +384,7 @@ int main(int, char **argv)
         const CoreDesc *d1 = *p0;
         const CoreDesc *const *p = &d1;
         MenuTree t;
-        menu_build(*p, &t, true, false, 0);
+        menu_build(*p, &t, true, 0);
         for (int i = 0; i < t.n; i++) {
             const MenuEntry &e = t.e[i];
             bool own = false;

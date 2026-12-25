@@ -122,6 +122,13 @@ values = ["NTSC 60 Hz", "PAL 50 Hz"]
 default = 0
 apply = "x16.set_video"
 
+# JiffyDOS on the IEC bus (issue #6): the app patches the KERNAL in the core's memory (never the file rom.bin); the drive needs a JiffyDOS ROM or is an SD2IEC. Appended last
+[[core_setting]]
+key = "JiffyDOS"
+values = ["Off", "On"]
+when = "reset"
+apply = "x16.set_jiffy"
+
 # ---- tasks
 [[task]]
 label = "Reset"
@@ -187,6 +194,26 @@ bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", text = true }, {
 ask = "Save as G64, name"
 ask_state = "drive.suggest.save_g64"
 
+# a folder of a medium as the SD card / as the disk in drive A (issue #8): the menu asks for the folder, then for the size or the name; the text handed over is "<folder>/<text>"
+[[task]]
+label = "Mount folder as SD card"
+op = "x16.mount_folder"
+bind = [ { arg = "path", text = true } ]
+ask = "Size of the card in GB"
+ask_state = "sectors.folder.offer"
+pick_dir = true
+pick_label = "Use this folder"
+closes_menu = true
+
+[[task]]
+label = "Mount folder as disk"
+op = "x16.mount_folder_disk"
+bind = [ { arg = "path", text = true } ]
+ask = "Name of the disk"
+ask_state = "x16.folder.name"
+pick_dir = true
+pick_label = "Use this folder"
+
 # ---- media slots
 [[media]]
 name = "Program"
@@ -199,6 +226,8 @@ eject_op = "sectors.eject"
 eject_bind = [ { arg = "unit", int = 0 } ]
 exts = ".img,.bin,.sdcard"
 mount = "Mount SD image"
+empty_tasks = "Mount folder as SD card"
+mounted_tasks = "Mount folder as SD card"
 
 [[media]]
 name = "Drive {Drive Bus ID}:"
@@ -207,8 +236,8 @@ eject_op = "drive.eject"
 eject_bind = [ { arg = "slot", str = "iec:drive_a" } ]
 exts = ".d64,.g64"
 mount = "Mount Disk"
-empty_tasks = "Create blank D64,Create blank G64"
-mounted_tasks = "Save Disk as D64,Save Disk as G64,Reset Drive"
+empty_tasks = "Mount folder as disk,Create blank D64,Create blank G64"
+mounted_tasks = "Mount folder as disk,Save Disk as D64,Save Disk as G64,Reset Drive"
 
 # ---- file types
 [[filetype]]
@@ -222,6 +251,11 @@ ext = ".prg"
   label = "Load PRG (no reset, no start)"
   op = "x16.load_prg"
   bind = [ { arg = "path", file = true } ]
+  [[filetype.action]]
+  label = "Mount folder and run"
+  op = "x16.mount_dir_run"
+  bind = [ { arg = "path", file = true } ]
+  closes_menu = true
 
 [[filetype]]
 ext = ".p00"
@@ -234,6 +268,11 @@ ext = ".p00"
   label = "Load PRG (no reset, no start)"
   op = "x16.load_prg"
   bind = [ { arg = "path", file = true } ]
+  [[filetype.action]]
+  label = "Mount folder and run"
+  op = "x16.mount_dir_run"
+  bind = [ { arg = "path", file = true } ]
+  closes_menu = true
 
 [[filetype]]
 ext = ".img"

@@ -1,4 +1,4 @@
-# TOML B of the Commander X16's app (the layout of cores/vc20/app/sdk.toml and cores/cpm/app/sdk.toml, TRX64U-MultiCore v0.3.5): what its own app is linked from. The app is built from the SDK package alone
+# TOML B of the Commander X16's app (the layout of cores/vc20/app/sdk.toml and cores/cpm/app/sdk.toml, TRX64U-MultiCore v0.3.7): what its own app is linked from. The app is built from the SDK package alone
 # (tools/sdk_core_app.sh, ci/trxapps.sh); nothing else is in its link: the base's archives, the sources the base compiles for the core, the libraries named below and the blocks its TOML A names. The base's
 # own tools read the same file: tools/app_build.py (the link), tools/libtab.py (the library table), tools/cor_pack.py --sizes (the heap figures) and tools/core_toml.py (the switch desc_record).
 [app]
@@ -6,20 +6,21 @@ name = "x16"
 desc_record = true
 desc = "x16_desc"
 # TOML A: the core's own (gateware.toml) and the blocks of the host's TOML A (gateware/host.toml: a large core on the host's pieces) that the shared drivers (hw.cc) name: the host's mode register (cart_regs), the five
-# ICAP blocks of the loader, the partition block, the IEC block (the 1541 library's probe) and audio_master. The drive window is the core's own block drive_a (gateware.toml).
+# ICAP blocks of the loader, the IEC block (the 1541 library's probe) and audio_master. The drive window is the core's own block drive_a (gateware.toml).
 toml_a = "gateware.toml"
 base_toml_a = "host.toml"
-base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "partition", "iec_status", "audio_master"]
+base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "iec_status", "audio_master"]
 
 # The core's own code: its descriptor and hooks (init, release, the ROM and RAM window, Run PRG / Load PRG and the typed script, the SD card's sector mailbox, the settings). hk_defaults.h is a copy of the shared app's.
+# x16_fatdir.cc is a folder as the SD card (FAT32, the sector engine's folder disk table), x16_dirdisk.cc a folder as the disk in drive A, x16_jiffy.cc the JiffyDOS patch of the KERNAL.
 # The tests of the library by the step of the matrix (units of tests/coreapp/run.sh, built as this app: x16app, the group x16): unit = the descriptor against a model of the register block and the ROM window (x16),
 # service = the record compiled from desc.toml against the descriptor (x16_descgen), ui = the descriptor checks with the golden menu, the default hotkey map, every key of the menu and its declaration over the API.
 [[library]]
 name = "x16"
-sources = ["x16.cc"]
-headers = ["x16_regs.h", "hk_defaults.h"]
+sources = ["x16.cc", "x16_fatdir.cc", "x16_dirdisk.cc", "x16_jiffy.cc"]
+headers = ["x16_regs.h", "hk_defaults.h", "x16_fatdir.h", "x16_dirdisk.h", "x16_jiffy.h", "x16_jiffy_code.h"]
 needs = ["cbm1541", "cbmprg", "pad", "mouse"]
-tests = { unit = ["x16"], service = ["x16_descgen"], ui = ["x16_desc", "x16_hotkeys", "x16_keywalk", "x16_uicover"] }
+tests = { unit = ["x16", "x16_fatdir", "x16_dirdisk", "x16_jiffy"], service = ["x16_descgen"], ui = ["x16_desc", "x16_hotkeys", "x16_keywalk", "x16_uicover"] }
 
 # The 1541 drive A on the IEC bus (drive_l2): the shared library, the same sources as the VIC-20's app links
 [[library]]

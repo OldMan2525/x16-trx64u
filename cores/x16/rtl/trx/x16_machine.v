@@ -102,13 +102,13 @@ module x16_machine (
     wire [15:0] addr; wire [7:0] cpu_dout, cpu_din;
     x16_cpu cpu (.clk(clk), .ce(ce), .reset(rst), .cpu_sel(cpu_sel), .irq_n(irq_n), .nmi_n(nmi_n), .addr(addr), .dout(cpu_dout),
         .din(cpu_din), .we(we), .cyc(cyc), .sync(sync), .e_flag(e_flag), .vpb_n(vpb_n));
-    wire [4:0] io_addr; wire [7:0] io_wdata; wire io_wr, io_rd, via1_cs, via2_cs, vera_cs, ym_cs;
-    wire [7:0] via1_rd, via2_rd, vera_rd, ym_rd;
+    wire [4:0] io_addr; wire [7:0] io_wdata; wire io_wr, io_rd, via1_cs, via2_cs, vera_cs, ym_cs, jd_cs;
+    wire [7:0] via1_rd, via2_rd, vera_rd, ym_rd, jd_rd;
     wire z_req, z_we, z_ack; wire [8:0] z_addr; wire [7:0] z_wdata, z_rdata;      // the app window's zero-page port (x16_win -> x16_bus)
     wire mem_req, mem_we, mem_ack, mem_inval; wire [23:0] mem_addr; wire [7:0] mem_wdata, mem_rdata; wire [127:0] mem_line;
     x16_bus bus (.clk(clk), .reset(rst), .vpace_en(vpace), .cpu_ce_nco(cpu_ce), .mem_ready(run), .ram_size(ram_size), .ce(ce), .addr(addr), .dout(cpu_dout), .din(cpu_din),
         .we(we), .cyc(cyc), .vpb_n(vpb_n), .io_addr(io_addr), .io_wdata(io_wdata), .io_wr(io_wr), .io_rd(io_rd),
-        .via1_cs(via1_cs), .via2_cs(via2_cs), .vera_cs(vera_cs), .ym_cs(ym_cs),
+        .via1_cs(via1_cs), .via2_cs(via2_cs), .vera_cs(vera_cs), .ym_cs(ym_cs), .jd_cs(jd_cs), .jd_rdata(jd_rd),
         .via1_rdata(via1_rd), .via2_rdata(via2_rd), .vera_rdata(vera_rd), .ym_rdata(ym_rd),
         .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_line(mem_line), .mem_ack(mem_ack), .inval(mem_inval),
         .zw_req(z_req), .zw_we(z_we), .zw_addr(z_addr), .zw_wdata(z_wdata), .zw_rdata(z_rdata), .zw_ack(z_ack),
@@ -147,8 +147,15 @@ module x16_machine (
     always @(posedge clk) begin
         if (rst) ddra1 <= 8'd0; else if (io_wr & via1_cs & (io_addr[3:0] == 4'h3)) ddra1 <= io_wdata;
     end
+    wire via_clk_o, via_data_o;
     x16_iec iec (.clk(clk), .rst(rst), .ddrb_wr(io_wr & via1_cs & (io_addr[3:0] == 4'h2)), .wdata(io_wdata), .pb_out(pb1_out), .pb_in(pb1_in),
-        .iec_atn_o(iec_atn_o), .iec_clk_o(iec_clk_o), .iec_data_o(iec_data_o), .iec_clk_i(iec_clk_i), .iec_data_i(iec_data_i));
+        .iec_atn_o(iec_atn_o), .iec_clk_o(via_clk_o), .iec_data_o(via_data_o), .iec_clk_i(iec_clk_i), .iec_data_i(iec_data_i));
+    // the JiffyDOS byte engine ($9F5C-$9F5F) has CLK and DATA for the time of a byte; else they are the VIA's
+    wire jd_own, jd_clk_o, jd_data_o;
+    x16_jiffy jiffy (.clk(clk), .rst(rst), .wr(io_wr & jd_cs), .a(io_addr[1:0]), .wdata(io_wdata), .rdata(jd_rd), .own(jd_own), .clk_o(jd_clk_o), .data_o(jd_data_o),
+        .clk_i(iec_clk_i), .data_i(iec_data_i));
+    assign iec_clk_o  = jd_own ? jd_clk_o  : via_clk_o;
+    assign iec_data_o = jd_own ? jd_data_o : via_data_o;
     wire sda_line = !(ddra1[0] & !pa1_out[0]) & !sda_oe;
     wire scl_line = !(ddra1[1] & !pa1_out[1]);
     wire pad_latch = ddra1[2] ? pa1_out[2] : 1'b1;

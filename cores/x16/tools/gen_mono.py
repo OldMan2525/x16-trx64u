@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Derive the X16 LARGE-core glue from the fork's SNES large core (cores/snes/mono, the model, step 10 of cores/x16/PLAN.md), for TRX64U-MultiCore v0.3.5.
+"""Derive the X16 LARGE-core glue from the fork's SNES large core (cores/snes/mono, the model, step 10 of cores/x16/PLAN.md), for TRX64U-MultiCore v0.3.7.
 
   python3 cores/x16/tools/gen_mono.py [--ref <TRX checkout, default: the tree this core is copied into>] [--check]
 
@@ -220,7 +220,7 @@ def build(ref, out):
     if os.path.isdir(dst):
         shutil.rmtree(dst)
     shutil.copytree(hd, dst)
-    # T320 (MultiCore #392): the snes copy carries the old large-core boot ROM (fbd3547c); v0.3.5's host/bootrom_pkg.vhd is the HOST's (it takes the fast-start marker FTST
+    # T320 (MultiCore #392): the snes copy carries the old large-core boot ROM (fbd3547c); v0.3.7's host/bootrom_pkg.vhd is the HOST's (it takes the fast-start marker FTST
     # for a failed fast start and waits for JTAG: Core program = Flash hangs). A large core carries host/bootrom_core_pkg.vhd under the name bootrom_pkg.vhd (the VC-20's).
     shutil.copy(os.path.join(ref, "host/bootrom_core_pkg.vhd"), os.path.join(dst, "bootrom_pkg.vhd"))
     wr(os.path.join(dst, "top.v"), edit_top(rd(os.path.join(hd, "top.v"))))
@@ -246,10 +246,10 @@ def build(ref, out):
     files = sorted(os.path.relpath(os.path.join(r, f), dst) for r, _, fs in os.walk(dst) for f in fs if f != "FROM")
     frm = rd(os.path.join(hd, "FROM"))
     frm = frm[:frm.index("Files:")] if "Files:" in frm else frm
-    frm = ("Copy of cores/snes/mono/host of TRX64U-MultiCore v0.3.5 at commit c3435dcf6cf15335e6434227eddf563c140d312a (its own FROM follows), made by cores/x16/tools/gen_mono.py.\n"
+    frm = ("Copy of cores/snes/mono/host of TRX64U-MultiCore v0.3.7 at commit d33b827fbc519e30181480ce65eabea62a4c81b3 (its own FROM follows), made by cores/x16/tools/gen_mono.py.\n"
            "Edits to the copy for the Commander X16: top.v (mmcm_ddr CLKOUT3_DIVIDE 40 -> BUFG clk_m = 25 MHz, port clk_m on the layer-2 instance; header says so),\n"
            "pins.xdc (clk_m = mmcm_ddr/CLKOUT3 in the asynchronous clock groups); bootrom_pkg.vhd is host/bootrom_core_pkg.vhd (T320, MultiCore #392: the core's boot ROM, blob 886c4cff07\n"
-           "as the VC-20's; the snes copy's own file and host/bootrom_pkg.vhd hang Core program = Flash). The snes copy already has x1 flash configuration and no TRNG (checked at v0.3.5).\n"
+           "as the VC-20's; the snes copy's own file and host/bootrom_pkg.vhd hang Core program = Flash). The snes copy already has x1 flash configuration and no TRNG (checked at v0.3.7).\n"
            "Why the snes copy and not host/ (as cores/cpm): the X16's picture is a frame buffer in the DDR2 shown by the host's pixel layer, and the A/V port is hdmi_out's scan-out of it with\n"
            "the standard from layer 2's av_v60 (layer2_x16.v drives it from the VID register bit); the snes copy is that path, with the layer-2 port list of layer2_snes.v this core is derived from.\n"
            "The menu overlay is replaced at build time by mono/stubs/overlay_stub.v (TRX_STUB=overlay), so overlay.v and mem/ are in the copy but not read.\n\n--- the SNES copy's FROM ---\n" + frm + "Files:\n" + "\n".join(files) + "\n")
