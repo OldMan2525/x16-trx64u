@@ -392,7 +392,7 @@ int main()
             CHECK_EQ(card(r), 4u << 20);
             CHECK_EQ(r.io.reset_releases, rel0 + 1);
             CHECK_STR(ops_state(&r.c, "x16.sd.image"), "x16 (folder)");
-            CHECK_STR(r.c.eng->sec.unit[0].spec, "folder /usb0/x16, 2 GB");
+            CHECK_STR(sec_all().unit[0].spec, "folder /usb0/x16, 2 GB");
             // the core asks for sector 0 through the mailbox: the MBR
             r.io.regs[X16_MBOX_STATUS] = 1;
             for (int i = 0; i < 4; i++) r.io.regs[X16_MBOX_LBA + i] = 0;

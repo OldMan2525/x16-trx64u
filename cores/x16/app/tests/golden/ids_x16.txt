@@ -1,5 +1,5 @@
-Commander X16 F1/home 0 task:Reset
-Commander X16 F1/home 1 task:Reload ROMs, reset
+Commander X16 F1/home 0 fixed:21:Reset
+Commander X16 F1/home 1 fixed:6:Restart Core
 Commander X16 F1/home 2 media:x16.program
 Commander X16 F1/home 3 media:x16.sd.image
 Commander X16 F1/home 4 media:drive.drive_a.image
@@ -21,18 +21,17 @@ Commander X16 F5/input 0 set:Pad map
 Commander X16 F5/input 1 task:Map buttons, pad 1
 Commander X16 F5/input 2 task:Map buttons, pad 2
 Commander X16 F8/expert 0 fixed:13:Actions
-Commander X16 F8/expert 1 fixed:6:Restart core
-Commander X16 F8/expert 2 fixed:7:Return to host menu
-Commander X16 F8/expert 3 fixed:18:Power cycle
-Commander X16 F8/expert 4 fixed:19:Power off
-Commander X16 F8/expert 5 fixed:13:Network
-Commander X16 F8/expert 6 fixed:9:WiFi
-Commander X16 F8/expert 7 fixed:13:Support
-Commander X16 F8/expert 8 fixed:8:Bug report
-Commander X16 F8/expert 9 fixed:17:Keys and help
-Commander X16 F8/expert 10 fixed:13:Reset
-Commander X16 F8/expert 11 fixed:5:Reset to host defaults
-Commander X16 F8/expert 12 fixed:13:Status
-Commander X16 F8/expert 13 info:Build
-Commander X16 F8/expert 14 info:ROMs
-Commander X16 F8/expert 15 info:Libraries
+Commander X16 F8/expert 1 fixed:7:Return to host menu
+Commander X16 F8/expert 2 fixed:18:Power cycle
+Commander X16 F8/expert 3 fixed:19:Power off
+Commander X16 F8/expert 4 fixed:13:Network
+Commander X16 F8/expert 5 fixed:9:WiFi
+Commander X16 F8/expert 6 fixed:13:Support
+Commander X16 F8/expert 7 fixed:8:Bug report
+Commander X16 F8/expert 8 fixed:17:Keys and help
+Commander X16 F8/expert 9 fixed:13:Reset
+Commander X16 F8/expert 10 fixed:5:Reset to host defaults
+Commander X16 F8/expert 11 fixed:13:Status
+Commander X16 F8/expert 12 info:Build
+Commander X16 F8/expert 13 info:ROMs
+Commander X16 F8/expert 14 info:Libraries

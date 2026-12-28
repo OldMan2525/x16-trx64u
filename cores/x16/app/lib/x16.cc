@@ -817,10 +817,8 @@ static const OpBind mnt_reset[] = { B_FILE("path") };
 static const OpBind mnt[] = { B_FILE("path"), B_INT("unit", 0) };
 
 static const OpBind mnt_folder[] = { B_TEXT("path") };
-#define X16_NTASKS (8 + CBM1541_NTASKS)
+#define X16_NTASKS (6 + CBM1541_NTASKS)                  // Reset and Restart Core are rows of the base (SDK 0.9.0, T366)
 static const Task tasks[X16_NTASKS] = {
-    { "Reset",              "machine.cold_reset",  0, 0, true },
-    { "Reload ROMs, reset", "machine.reload_roms", 0, 0, true },
     { "Show frame stats",   "x16.stats",           0, 0, false },
     { "Eject the SD image", "sectors.eject",       sd0, 1, false },
     { "Map buttons, pad 1", "menu.pad_map_1",      0, 0, false, 0, 0, false, 0, "input" },
@@ -898,7 +896,8 @@ const CoreDesc x16_desc = {
     { 640, 480, 2, 320, 60, 0x01000000u + X16_W_FB, X16_FB_STRIDE_V, 4, X16_FB_LATEST, X16_FRAME_SEQ, X16_FB_BASE, X16_FB_STRIDE },
     { X16_CTRL, X16_CTRL_PAUSE, 200 },
     x16_init, x16_release, 0, 5,
-    "x16.service", 16, false,
+    // 4 ms (issue #9): the machine stands still while a sector it waits for has not been noticed. The poll task sleeps in 5 ms ticks: 16 ms were 15 to 20, 4 ms are at most 5.
+    "x16.service", 4, false,
     0, 0,
     x16_register,
     caps, 5,

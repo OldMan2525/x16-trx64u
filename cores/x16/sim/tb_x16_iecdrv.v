@@ -1,5 +1,6 @@
 // IEC drive bench (run_iecdrv.sh, mk_iecrom.py): the real KERNAL's LISTEN of device 9 on the CPU, x16_machine -> the host's iec_bus -> board pins with a behavioural 1541-like device
-// (pulls DATA 100 us after ATN, takes 8 bits, acks; +nodev=1: nobody there). Expected KERNAL status ($0287): 00, or 80 (DEVICE NOT PRESENT) with +nodev=1. ROM from rom/rom_iec.hex.
+// (pulls DATA 100 us after ATN, takes 8 bits, acks; +nodev=1: nobody there). +selftest=1 (issue #10): the internal 1541 is powered and still in its self test, so it pulls CLK and DATA all the time: behind x16_drvgate the KERNAL finds nobody; +nogate=1 = without the gate, it waits for ever.
+// Expected KERNAL status ($0287): 00, or 80 (DEVICE NOT PRESENT) with +nodev=1. ROM from rom/rom_iec.hex.
 `timescale 1ns / 1ps
 module tb_x16_iecdrv;
     reg clk = 0, ui = 0; always #20 clk = ~clk; always #6.667 ui = ~ui;
@@ -51,8 +52,12 @@ module tb_x16_iecdrv;
     wire x_atn_o, x_clk_o, x_data_o, b_clk_i, b_data_i, b_atn_i, p_atn_o, p_clk_o, p_data_o;
     reg dev_clk = 0, dev_data = 0; reg nodev = 0; initial if ($value$plusargs("nodev=%d", k)) nodev = k;
     wire atn_low = p_atn_o, clk_low = p_clk_o | dev_clk, data_low = p_data_o | dev_data;
+    reg selftest = 0, nogate = 0; wire h_clk, h_data;
+    initial begin if ($value$plusargs("selftest=%d", k)) selftest = k; if ($value$plusargs("nogate=%d", k)) nogate = k; if (selftest) nodev = 1; end
+    x16_drvgate drvgate (.clk(cpu), .rst(1'b0), .power(selftest), .drv_reset(1'b0), .clk_o(!selftest), .data_o(!selftest), .bus_clk_o(h_clk), .bus_data_o(h_data));
+    wire g_clk = nogate ? !selftest : h_clk, g_data = nogate ? !selftest : h_data;
     iec_bus iecb (.clk(clk), .c64_atn_o(x_atn_o), .c64_clk_o(x_clk_o), .c64_data_o(x_data_o), .c64_atn_i(b_atn_i), .c64_clk_i(b_clk_i), .c64_data_i(b_data_i),
-        .cpu_clk(cpu), .drv_clk_o(1'b1), .drv_data_o(1'b1), .drv_atn_i(), .drv_clk_i(), .drv_data_i(),
+        .cpu_clk(cpu), .drv_clk_o(g_clk), .drv_data_o(g_data), .drv_atn_i(), .drv_clk_i(), .drv_data_i(),
         .port_off(1'b0), .port_atn_i(atn_low), .port_clk_i(clk_low), .port_data_i(data_low), .port_atn_o(p_atn_o), .port_clk_o(p_clk_o), .port_data_o(p_data_o));
     integer t_atn = 0, nb = 0, n_atn = 0, bi; reg [7:0] cmdb = 8'h00; integer expdev = 9;
     initial if ($value$plusargs("dev=%d", k)) expdev = k;

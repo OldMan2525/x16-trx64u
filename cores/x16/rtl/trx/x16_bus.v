@@ -8,7 +8,11 @@
 //   ce_m  READ MISS in L0: mem_req -> x16_cache, ce in the clock of mem_ack with din = mem_rdata (cache hit 3 clk_m), the line goes into L0.
 //   ce_r  I/O: io_rd strobe in the tick clock, ce next clock (device rdata valid then); io_wr in the ce clock. Exactly one strobe per access
 //         whatever the NCO rate (the tick is consumed by the strobe clock; the ce clock accepts no start).
-// Slipped NCO ticks (arriving while one is pending and cannot be used) are counted in dev_cyc. A tick not used waits in `pend` (one deep).
+// Ticks that cannot be used at once (a DDR2 miss, a device wait) are owed (`owe`, up to OWE_MAX) and made up afterwards by memory and internal cycles, so the average is the chosen
+// clock (issues #9, #11: with one tick remembered the 8 MHz setting ran at about 7.5 MHz). An I/O access ($9Fxx) is never made up early: `lead` counts the CPU cycles done since the
+// last I/O access started minus the ticks since then; an access that is the k-th cycle after the last one starts at the k-th tick after it at the earliest (one tick more when the
+// last one started between two ticks). While ticks are owed, an access at least 4 cycles after the last one (STA abs after STA abs) may start one tick early: 9 clk_m instead of 12 at
+// 8 MHz, the least that v0.3.7 had too. Consecutive-cycle accesses (INC $9Fxx) are never early. So VERA, YM2151 and the bit-banged I2C and IEC keep their spacing. Ticks beyond OWE_MAX are lost and counted in dev_cyc.
 // L0 coherence: CPU writes update it; x16_cache `inval` (window write, i.e. the app) clears it; the SD mover never touches CPU-visible memory.
 // Bank regs: $0000 RAM bank (8 bit, masked to the size chosen by ram_size (latched in reset: 0 = 64 banks/512K, 1 = 128/1M, 2,3 = 256/2M; banks above it wrap like a real X16)), $0001 ROM bank (5 bit); registers only, not RAM.
 `timescale 1ns/1ps
@@ -16,6 +20,7 @@ module x16_bus #(
   parameter integer NL = 4,         // L0 line buffers (1..4)
   parameter integer L0_EN = 1,      // 0: L0 off (every cacheable read goes to x16_cache; measurement only)
   parameter integer ZP_EN = 1,      // 0: $0002-$01FF are ordinary cached DDR2 RAM (measurement only)
+  parameter integer OWE_MAX = 63,   // 1..127: owed ticks kept (63 = 7.9 us at 8 MHz); 1 = only the pending tick, as up to v0.3.7
   parameter integer VPACE = 12      // with vpace_en: a CPU access to VERA ($9F20-$9F3F) waits until VPACE (<= 31) clk_m have passed since the previous one (12 = the spacing of a real
                                     // 8 MHz X16, STA abs = 4 x 125 ns). Board experiment, see PLAN.md "VERA access pacing".
 ) (
@@ -61,7 +66,10 @@ module x16_bus #(
 reg [7:0] ramb = 8'd0;
 reg [4:0] romb = 5'd0;
 reg [4:0] romb_sh = 5'd0;   // last value written to $0001 (what zp $01 reads back); romb itself is cleared by a vector pull (VPB)
-reg pend = 1'b0, ce_r = 1'b0, mem_isw = 1'b0;
+reg [6:0] owe = 7'd0; wire pend = (owe != 7'd0);
+reg signed [8:0] lead = 9'sd0;                       // CPU cycles since the start of the last I/O access minus NCO ticks since then, -128 .. 127
+reg [1:0] ncyc = 2'd3;                                // CPU cycles taken since the last I/O access started, saturating at 3
+reg ce_r = 1'b0, mem_isw = 1'b0;
 reg [23:0] wb_addr = 24'd0; reg [7:0] wb_data = 8'd0;
 
 wire a_reg = (addr[15:1] == 15'd0);
@@ -126,7 +134,9 @@ assign cpu_zw  = ce_f & we & is_zp;
 wire ce_m      = rd_flight & mem_ack;
 reg [4:0] vcnt = 5'd0;                               // VPACE only: clk_m left until the next VERA access may start
 wire vwait     = vpace_en & (addr[7:5] == 3'b001) & (vcnt != 5'd0);
-wire io_start  = tick & !ce_r & is_io & !vwait;
+wire io_soon   = (ncyc == 2'd3) & pend & (lead == 9'sd0);    // one tick early, only to make up owed ticks
+wire io_due    = lead[8] | (cpu_ce_nco & (lead == 9'sd0)) | io_soon | (cpu_ce_nco & (ncyc == 2'd3) & pend & (lead == 9'sd1));   // the tick of this access has come (lead < 0: the CPU is behind the clock since the last I/O access)
+wire io_start  = tick & !ce_r & is_io & io_due & !vwait;
 wire mem_start = tick & !ce_r & !mem_req & is_cmem & !we & !l0_hit & mem_ready;
 wire wr_start  = ce_f & is_cmem & we;
 wire taken     = ce_f | io_start | mem_start;
@@ -152,13 +162,18 @@ always @(posedge clk) begin
   if (cpu_zw) begin zpm[addr[8:0]] <= dout; zpm2[addr[8:0]] <= dout; end
   else if (app_zw) begin zpm[zw_addr] <= zw_wdata; zpm2[zw_addr] <= zw_wdata; end
   if (reset) begin
-    rsz <= ram_size; ramb <= 8'd0; romb <= 5'd0; romb_sh <= 5'd0; pend <= 1'b0; ce_r <= 1'b0; mem_req <= 1'b0; mem_isw <= 1'b0; dev_cyc <= 32'd0; vcnt <= 5'd0;
+    rsz <= ram_size; ramb <= 8'd0; romb <= 5'd0; romb_sh <= 5'd0; owe <= 7'd0; lead <= -9'sd1; ncyc <= 2'd3; ce_r <= 1'b0; mem_req <= 1'b0; mem_isw <= 1'b0; dev_cyc <= 32'd0; vcnt <= 5'd0;
     l0v <= {NL{1'b0}}; l0rr <= 2'd0;
   end else begin
-    if (cpu_ce_nco & pend & !taken) dev_cyc <= dev_cyc + 1'b1;
+    if (cpu_ce_nco & !taken & (owe == OWE_MAX[6:0])) dev_cyc <= dev_cyc + 1'b1;
     ce_r <= io_start;
     if (vpace_en | (vcnt != 5'd0)) vcnt <= (vpace_en & io_start & (addr[7:5] == 3'b001)) ? VPACE[4:0] : (vcnt != 5'd0) ? vcnt - 5'd1 : vcnt;
-    pend <= tick & !taken;
+    if (cpu_ce_nco & !taken) begin if (owe != OWE_MAX[6:0]) owe <= owe + 7'd1; end
+    else if (!cpu_ce_nco & taken) owe <= owe - 7'd1;
+    if (io_start) ncyc <= 2'd0; else if (taken & (ncyc != 2'd3)) ncyc <= ncyc + 2'd1;
+    if (io_start) lead <= cpu_ce_nco ? 9'sd0 : 9'sd1;
+    else if (cpu_ce_nco & !taken) begin if (lead != -9'sd128) lead <= lead - 9'sd1; end
+    else if (!cpu_ce_nco & taken) begin if (lead != 9'sd127) lead <= lead + 9'sd1; end
     if (mem_start) begin mem_req <= 1'b1; mem_isw <= 1'b0; end
     if (wr_start)  begin mem_req <= 1'b1; mem_isw <= 1'b1; wb_addr <= ma; wb_data <= dout; end
     if (mem_req & mem_ack) mem_req <= 1'b0;

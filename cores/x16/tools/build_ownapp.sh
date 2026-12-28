@@ -1,9 +1,12 @@
 #!/bin/bash
-# build_ownapp.sh <id> [checkout]: build a 0.3.x LARGE core (0.3.0 .. 0.3.7) that has its own app (cores/<id>/app/sdk.toml) into a .cor that starts.
+# build_ownapp.sh <id> [checkout]: build a 0.3.x LARGE core (up to 0.3.10) that has its own app (cores/<id>/app/sdk.toml) into a .cor that starts.
 # build_core.sh packs the shared coreapp.bin, which has no code of such a core ("the code of the core ... is not in this application");
-# this runs build_core.sh, then links the core's own app from the SDK that build produced and repacks the .cor around the new bitstream.
+# this runs build_core.sh, then links the core's own app from the published SDK named below (kept in ~/trx64-sdk) and packs the .cor around the new bitstream.
+# From MultiCore 0.3.8 on build_core.sh's own pack may stop for a core outside the tree: only its bitstream is used, so only a missing or failed bitstream stops this script.
 # The checkout defaults to ~/trx-<id> (one checkout per core: other sessions switch the branch of ~/TRX64U-MultiCore). No tmux needed.
 set -euo pipefail
+SDK_VERSION=0.9.0
+SDK_SHA=9f5d1c6199bc913cee6baf3ccb0f3ca20aab9eefbb5f16f5b9890484e3b279b6
 die() { echo "build_ownapp: $*" >&2; exit 1; }
 id=${1:?usage: build_ownapp.sh <id> [checkout]}
 repo=${2:-$HOME/trx-$id}
@@ -26,13 +29,15 @@ grep -E "core WNS|^RED|\.cor  *:" "$log" || true
 if grep -q "cannot remove /srv/trx64-build/app-src" "$log"; then
     die "root-owned files in /srv/trx64-build/app-src: when no other build runs, 'sudo rm -rf /srv/trx64-build/app-src' and run again"
 fi
-grep -q "^RED target" "$log" && die "build_core.sh reported RED (tail -40 $log)"
+! grep -q "timing failed" "$log" || die "timing failed: keep $log"
+if grep -nE 'CRITICAL WARNING.*(Synth 8-4445|Synth 8-2898|Designutils 20-1307|could not open|cannot open)' "$log" | head -5 | grep .; then die "Vivado skipped a file or a constraint"; fi
 
 bit=/srv/trx64-build/cache/multicore/runs/local/large-$id/${id}_mono.bit
 [ -s "$bit" ] || die "no bitstream at $bit"
-[ "$(stat -c %Y "$bit")" -ge "$start" ] || die "$bit is older than this build"
-sdk=$(ls -t /srv/trx64-build/app-src/.dev-out/trxapps/trx64-sdk-*.tar.gz 2>/dev/null | head -1)
-[ -n "$sdk" ] || die "no SDK tarball under /srv/trx64-build/app-src/.dev-out/trxapps"
+grep -q 'mono cache hit' "$log" || [ "$(stat -c %Y "$bit")" -ge "$start" ] || die "$bit is older than this build (tail -40 $log)"
+sdk=~/trx64-sdk/trx64-sdk-$SDK_VERSION.tar.gz; mkdir -p ~/trx64-sdk
+[ -s "$sdk" ] || curl -fsSL -o "$sdk" "https://github.com/trx64-mc/sdk-foundation/releases/download/sdk-$SDK_VERSION/$(basename "$sdk")" || die "the download of SDK $SDK_VERSION"
+echo "$SDK_SHA  $sdk" | sha256sum -c --quiet || die "$sdk is not the published SDK $SDK_VERSION (delete it and run again)"
 
 sha=$(git rev-parse --short=8 HEAD)
 app=~/"$id-app"; cor=~/"$id-cor"

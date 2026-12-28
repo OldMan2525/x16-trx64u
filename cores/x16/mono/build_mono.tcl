@@ -76,7 +76,7 @@ if {[info exists ::env(TRX_STUB)]} {
 }
 read_verilog $host_v
 # the 1541's LED map (the drive itself, drive_l2 / drive_unit / drive_mem and Gideon's 1541, is in $gvhdl above; iec_bus.v is in host_v)
-read_verilog ../cores/c1541/drive_leds_map.v
+read_verilog $x16/mono/drive_leds_map.v
 read_vhdl -library work $gvhdl
 # T259 D30: the A/V port's DAC block (the scan-out av_rgb.v is in hdmi_out.v's list above)
 read_verilog [list $common/av_port.v]

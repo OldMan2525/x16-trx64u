@@ -1,8 +1,8 @@
 core X16_ Commander X16
 area F1 Home
   tab 1 Home
-    task Reset (closes the menu)
-    task Reload ROMs, reset (closes the menu)
+    fixed Reset
+    fixed Restart Core
     media Program
     media SD
     media Drive {Drive Bus ID}:
@@ -42,7 +42,6 @@ area F5 X16
 area F8 System (shifted)
   tab 1 System
     heading Actions
-    fixed Restart core
     fixed Return to host menu
     fixed Power cycle
     fixed Power off

@@ -15,7 +15,7 @@ store = "X16 Settings"
 min_contract = 1
 reset_ms = 5
 service_op = "x16.service"            # Run PRG waits for READY while the machine runs; the SD mailbox, the pads, the mouse and the drive's poll ride on it
-service_period_ms = 16
+service_period_ms = 4
 type_op = "x16.type_script"
 run_op = "x16.run_prg"
 caps = ["pad", "sdcard", "mouse", "iec", "drive_a"]   # the 1541 (drive_l2) is on the core's IEC bus (VIA1 port B)
@@ -130,16 +130,7 @@ when = "reset"
 apply = "x16.set_jiffy"
 
 # ---- tasks
-[[task]]
-label = "Reset"
-op = "machine.cold_reset"
-closes_menu = true
-
-[[task]]
-label = "Reload ROMs, reset"
-op = "machine.reload_roms"
-closes_menu = true
-
+# Reset and Restart Core are the first two rows of F1 in every core: the base draws them (SDK 0.9.0)
 [[task]]
 label = "Show frame stats"
 op = "x16.stats"

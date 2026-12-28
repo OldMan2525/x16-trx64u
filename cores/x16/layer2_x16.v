@@ -306,7 +306,12 @@ module layer2_x16 #(
         drv_io_addr_q  <= drv_io_addr;
         drv_io_wdata_q <= drv_io_wdata;
     end
-    wire b_drv_atn_i, b_drv_clk_i, b_drv_data_i, d_clk_o, d_data_o;
+    // Issue #10: until the drive's firmware runs (power-on, reset) its lines stay off the bus: the KERNAL's autoboot attempt would take them for an answer and wait for ever (x16_drvgate.v).
+    // d_dbg[146:145] = the drive's power bit and its reset (c1541_drive's dbg_status in drive_unit.vhd's dbg, both cpu_clk).
+    wire b_drv_atn_i, b_drv_clk_i, b_drv_data_i, d_clk_o, d_data_o, r_clk_o, r_data_o;
+    wire [255:0] d_dbg;
+    assign drive_dbg = d_dbg;
+    x16_drvgate drvgate (.clk(cpu_clk), .rst(cpu_rst), .power(d_dbg[146]), .drv_reset(d_dbg[145]), .clk_o(r_clk_o), .data_o(r_data_o), .bus_clk_o(d_clk_o), .bus_data_o(d_data_o));
     assign drv_clk_o = d_clk_o;
     assign drv_data_o = d_data_o;
     drive_l2 drv (
@@ -322,8 +327,8 @@ module layer2_x16 #(
         .snoop_rack_tag(snp_rack_tag), .snoop_dack_tag(snp_dack_tag),
         .drive_stop(drv_c64_stop), .halt(1'b0), .c64_reset_n(drv_c64_rst_n), .iec_reset_n(iec_rst_n_cpu),
         .iec_atn_i(b_drv_atn_i), .iec_clk_i(b_drv_clk_i), .iec_data_i(b_drv_data_i),
-        .iec_clk_o(d_clk_o), .iec_data_o(d_data_o), .leds_n(drva_leds_n),
-        .dbg(drive_dbg), .cpu_trace(), .cpu_trace_valid()
+        .iec_clk_o(r_clk_o), .iec_data_o(r_data_o), .leds_n(drva_leds_n),
+        .dbg(d_dbg), .cpu_trace(), .cpu_trace_valid()
     );
     // IEC bus: VIA1 port B of the machine (clk_m) <-> the C64U's IEC port through the host's iec_bus (as cores/vc20): wired AND with the board pins, 2-flop synchronisers
     // into clk_m (inside iec_bus), port_off = the app / JTAG switch (and the host's decouple / port lock). The internal drive (drive_l2 above) is on the drv_* side. Levels: 1 = high; the

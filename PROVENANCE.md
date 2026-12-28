@@ -135,7 +135,8 @@ Copied from TRX64U-MultiCore (https://github.com/Jondalar/TRX64U-MultiCore, tag 
 Applies to `cores/x16/mono/host/` (regenerated for core v0.3.7 from `cores/snes/mono/host` of tag v0.3.7 by `cores/x16/tools/gen_mono.py`; `cores/x16/mono/host/FROM`
 is the record). Files edited after the copy, per `FROM`: top.v (mmcm_ddr CLKOUT3_DIVIDE 40 to BUFG clk_m = 25 MHz, port clk_m on the layer-2 instance), pins.xdc (clk_m in the
 asynchronous clock groups), and bootrom_pkg.vhd, which is the tree's `host/bootrom_core_pkg.vhd` (the core boot ROM). The menu overlay
-(overlay.v, mem/) is in the copy but replaced at build time by `cores/x16/mono/stubs/overlay_stub.v`. Headers are unchanged. sha256 of Alex's pristine files: TODO(user): not
+(overlay.v, mem/) is in the copy but replaced at build time by `cores/x16/mono/stubs/overlay_stub.v`. Headers are unchanged. Unchanged for core v0.3.10.
+`cores/x16/mono/drive_leds_map.v` is `cores/c1541/drive_leds_map.v` of the same tag. sha256 of Alex's pristine files: TODO(user): not
 recorded (the clone of his repository available here does not hold the host directory).
 
 Third-party parts inside that copy keep their own notices: `host/hdmi_enc/` is the host's copy of the HDMI encoder by Sameer Puri (https://github.com/sameer, hdl-util/hdmi; `LICENSE-MIT`

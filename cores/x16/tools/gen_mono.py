@@ -1,20 +1,36 @@
 #!/usr/bin/env python3
-"""Derive the X16 LARGE-core glue from the fork's SNES large core (cores/snes/mono, the model, step 10 of cores/x16/PLAN.md), for TRX64U-MultiCore v0.3.7.
+"""Derive the X16 LARGE-core glue from the fork's SNES large core (cores/snes/mono, the model, step 10 of cores/x16/PLAN.md), for TRX64U-MultiCore v0.3.10.
 
   python3 cores/x16/tools/gen_mono.py [--ref <TRX checkout, default: the tree this core is copied into>] [--check]
 
-Reads (read only) <ref>/cores/snes/mono/host, <ref>/cores/snes/layer2_snes.v, <ref>/cores/c64scpu/mono/stubs/overlay_stub.v and writes, inside cores/x16:
+MultiCore 0.3.8 and later have no SNES core any more (the cores live in repositories of their own), and none of the host files a large core copies changed from 0.3.7 to 0.3.10
+(the SNES core's own repository, trx64-mc/nintendo, still has the 0.3.7 copy byte for byte), so the model is read from the tag v0.3.7 of the git repository <ref>
+(git -C <ref> fetch upstream tag v0.3.7 when it is not there). Only the core boot ROM comes from the tree itself.
+Reads (read only) cores/snes/mono/host, cores/snes/layer2_snes.v, cores/c64scpu/mono/stubs/overlay_stub.v, cores/c1541/drive_leds_map.v and writes, inside cores/x16:
   mono/host/            this core's own copy of the host files (Alex's rule 'Copies instead', tools/check_large_copies.py) = the SNES copy plus
                         two edits (top.v: 25 MHz clk_m from mmcm_ddr CLKOUT3 and the port on the layer-2 instance; pins.xdc: clk_m's clock group),
                         FROM (documents it)
   mono/stubs/overlay_stub.v   the menu overlay stub (3.5 RAMB36 saved; the generic core app draws on the pixel layer), copied from c64scpu
+  mono/drive_leds_map.v the 1541's LED map (cores/c1541 left the tree with 0.3.8)
   layer2_x16.v          layer2_snes.v with snes_core replaced by x16_top (+ the clk_m port); the 1541 / IEC / slot / cart tie-offs are kept
 Every regex edit must match EXACTLY once or the script stops. --check regenerates into a temp dir and diffs against the tree (idempotence).
 """
-import argparse, os, re, shutil, sys, tempfile, filecmp
+import argparse, io, os, re, shutil, subprocess, sys, tarfile, tempfile, filecmp
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 X16 = os.path.normpath(os.path.join(HERE, ".."))
+MODEL_TAG = "v0.3.7"
+MODEL = ["cores/snes/mono", "cores/snes/layer2_snes.v", "cores/c64scpu/mono/stubs/overlay_stub.v", "cores/c1541/drive_leds_map.v"]
+
+
+def model(ref, tmp):
+    """the model's files of the tag v0.3.7, unpacked into tmp"""
+    r = subprocess.run(["git", "-C", ref, "archive", MODEL_TAG, "--"] + MODEL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if r.returncode:
+        sys.exit("gen_mono: %s has no tag %s (git fetch the tag from Jondalar/TRX64U-MultiCore first): %s" % (ref, MODEL_TAG, r.stderr.decode().strip()))
+    with tarfile.open(fileobj=io.BytesIO(r.stdout)) as t:
+        t.extractall(tmp)
+    return tmp
 
 
 def sub1(txt, pat, rep, what, flags=re.S):
@@ -141,7 +157,12 @@ def edit_drive(t):
         drv_io_addr_q  <= drv_io_addr;
         drv_io_wdata_q <= drv_io_wdata;
     end
-    wire b_drv_atn_i, b_drv_clk_i, b_drv_data_i, d_clk_o, d_data_o;
+    // Issue #10: until the drive's firmware runs (power-on, reset) its lines stay off the bus: the KERNAL's autoboot attempt would take them for an answer and wait for ever (x16_drvgate.v).
+    // d_dbg[146:145] = the drive's power bit and its reset (c1541_drive's dbg_status in drive_unit.vhd's dbg, both cpu_clk).
+    wire b_drv_atn_i, b_drv_clk_i, b_drv_data_i, d_clk_o, d_data_o, r_clk_o, r_data_o;
+    wire [255:0] d_dbg;
+    assign drive_dbg = d_dbg;
+    x16_drvgate drvgate (.clk(cpu_clk), .rst(cpu_rst), .power(d_dbg[146]), .drv_reset(d_dbg[145]), .clk_o(r_clk_o), .data_o(r_data_o), .bus_clk_o(d_clk_o), .bus_data_o(d_data_o));
     assign drv_clk_o = d_clk_o;
     assign drv_data_o = d_data_o;
     drive_l2 drv (
@@ -157,8 +178,8 @@ def edit_drive(t):
         .snoop_rack_tag(snp_rack_tag), .snoop_dack_tag(snp_dack_tag),
         .drive_stop(drv_c64_stop), .halt(1'b0), .c64_reset_n(drv_c64_rst_n), .iec_reset_n(iec_rst_n_cpu),
         .iec_atn_i(b_drv_atn_i), .iec_clk_i(b_drv_clk_i), .iec_data_i(b_drv_data_i),
-        .iec_clk_o(d_clk_o), .iec_data_o(d_data_o), .leds_n(drva_leds_n),
-        .dbg(drive_dbg), .cpu_trace(), .cpu_trace_valid()
+        .iec_clk_o(r_clk_o), .iec_data_o(r_data_o), .leds_n(drva_leds_n),
+        .dbg(d_dbg), .cpu_trace(), .cpu_trace_valid()
     );
 """
     t = sub1(t, r"    // the 1541 and the serial bus do not exist here.*?    assign drive_leds_n = 3'b111;\n", new, "1541 tie-offs")
@@ -182,7 +203,7 @@ def edit_tcl(t):
         "$hd/dfx_decouple.v]\n# a variant may leave a host block out: its file is replaced by a stub with the same ports (cores/x16/mono/stubs), mono/host stays as it is\n"
         "if {[info exists ::env(TRX_STUB)]} {\n  foreach m $::env(TRX_STUB) {\n    set k [lsearch -exact $host_v $hd/$m.v]\n"
         "    if {$k < 0} { error \"TRX_STUB: no host file $m.v\" }\n    set host_v [lreplace $host_v $k $k $x16/mono/stubs/${m}_stub.v]\n"
-        "    puts \"=== x16 mono: host block $m stubbed\"\n  }\n}\nread_verilog $host_v\n# the 1541's LED map (the drive itself, drive_l2 / drive_unit / drive_mem and Gideon's 1541, is in $gvhdl above; iec_bus.v is in host_v)\nread_verilog ../cores/c1541/drive_leds_map.v\nread_vhdl -library work $gvhdl\n", "stub block")
+        "    puts \"=== x16 mono: host block $m stubbed\"\n  }\n}\nread_verilog $host_v\n# the 1541's LED map (the drive itself, drive_l2 / drive_unit / drive_mem and Gideon's 1541, is in $gvhdl above; iec_bus.v is in host_v)\nread_verilog $x16/mono/drive_leds_map.v\nread_vhdl -library work $gvhdl\n", "stub block")
     t = sub1(t, r"# layer 2: the machine as tools/snes_gen\.py makes it.*?\nset fh \[open \$snes/layer2_snes\.v\]",
         "# layer 2: the X16 (core_sources.tcl: rtl/trx glue, VERA, CPUs, jt51, VIA); layer2_x16.v becomes the module \"layer2\" that top.v instantiates\n"
         "set x16_out $bdir\nsource $x16/core_sources.tcl\nx16_read\nset fh [open $x16/layer2_x16.v]", "layer2 head")
@@ -214,7 +235,15 @@ def check_l2(t):
 
 
 def build(ref, out):
-    snes = os.path.join(ref, "cores/snes")
+    tmp = tempfile.mkdtemp()
+    try:
+        return build_from(ref, model(ref, tmp), out)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def build_from(ref, mdl, out):
+    snes = os.path.join(mdl, "cores/snes")
     hd = os.path.join(snes, "mono/host")
     dst = os.path.join(out, "mono/host")
     if os.path.isdir(dst):
@@ -226,7 +255,7 @@ def build(ref, out):
     wr(os.path.join(dst, "top.v"), edit_top(rd(os.path.join(hd, "top.v"))))
     wr(os.path.join(dst, "pins.xdc"), edit_xdc(rd(os.path.join(hd, "pins.xdc"))))
     # the menu overlay stub (ports checked against the host copy's overlay.v)
-    stub = os.path.join(ref, "cores/c64scpu/mono/stubs/overlay_stub.v")
+    stub = os.path.join(mdl, "cores/c64scpu/mono/stubs/overlay_stub.v")
     def ports(p):
         m = re.search(r"module\s+overlay\s*\((.*?)\);", rd(p), re.S)
         return re.findall(r"\b(\w+)\s*(?:,|\Z)", re.sub(r"//[^\n]*", "", m.group(1)).replace("\n", " ").replace("reg", " "))
@@ -234,6 +263,7 @@ def build(ref, out):
     shutil.copy(stub, os.path.join(out, "mono/stubs/overlay_stub.v"))
     if set(ports(stub)) != set(ports(os.path.join(hd, "overlay.v"))):
         sys.exit("gen_mono: overlay_stub.v and host overlay.v port lists differ")
+    shutil.copy(os.path.join(mdl, "cores/c1541/drive_leds_map.v"), os.path.join(out, "mono/drive_leds_map.v"))
     l2 = edit_drive(edit_l2(rd(os.path.join(snes, "layer2_snes.v"))))
     outs, bad = check_l2(l2)
     if bad:
@@ -250,6 +280,7 @@ def build(ref, out):
            "Edits to the copy for the Commander X16: top.v (mmcm_ddr CLKOUT3_DIVIDE 40 -> BUFG clk_m = 25 MHz, port clk_m on the layer-2 instance; header says so),\n"
            "pins.xdc (clk_m = mmcm_ddr/CLKOUT3 in the asynchronous clock groups); bootrom_pkg.vhd is host/bootrom_core_pkg.vhd (T320, MultiCore #392: the core's boot ROM, blob 886c4cff07\n"
            "as the VC-20's; the snes copy's own file and host/bootrom_pkg.vhd hang Core program = Flash). The snes copy already has x1 flash configuration and no TRNG (checked at v0.3.7).\n"
+           "MultiCore 0.3.8 moved the cores out of its tree; none of these files changed since v0.3.7, so the copy stays the one of that tag for host 0.3.10.\n"
            "Why the snes copy and not host/ (as cores/cpm): the X16's picture is a frame buffer in the DDR2 shown by the host's pixel layer, and the A/V port is hdmi_out's scan-out of it with\n"
            "the standard from layer 2's av_v60 (layer2_x16.v drives it from the VID register bit); the snes copy is that path, with the layer-2 port list of layer2_snes.v this core is derived from.\n"
            "The menu overlay is replaced at build time by mono/stubs/overlay_stub.v (TRX_STUB=overlay), so overlay.v and mem/ are in the copy but not read.\n\n--- the SNES copy's FROM ---\n" + frm + "Files:\n" + "\n".join(files) + "\n")
@@ -267,7 +298,7 @@ def main():
         try:
             files = build(a.ref, tmp)
             same = True
-            for rel in ["layer2_x16.v", "mono/build_mono.tcl", "mono/build.sh", "mono/stubs/overlay_stub.v", "mono/avid_pins.xdc", "mono/host/FROM"] + ["mono/host/" + f for f in files]:
+            for rel in ["layer2_x16.v", "mono/build_mono.tcl", "mono/build.sh", "mono/stubs/overlay_stub.v", "mono/avid_pins.xdc", "mono/drive_leds_map.v", "mono/host/FROM"] + ["mono/host/" + f for f in files]:
                 if not os.path.isfile(os.path.join(X16, rel)) or not filecmp.cmp(os.path.join(tmp, rel), os.path.join(X16, rel), shallow=False):
                     print("differs: " + rel)
                     same = False
