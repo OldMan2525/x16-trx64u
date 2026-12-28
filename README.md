@@ -52,8 +52,9 @@ A core runs only on the host it was built for, or higher where the host says so.
 New in v0.3.10 (not yet confirmed on the hardware unless it says so):
 - **CPU speed** (#9, #11): 8 and 10 MHz are kept in ordinary code. Clock ticks lost while the memory was busy are made up; before, 8 MHz was about 7.5 MHz, less in code that
   draws through VERA from scattered memory. Accesses to VERA and the other chips do not get closer together than before. **VERA pacing** stays Off by default: it only slows programs down.
-- **SD card** (#9): the machine waits at most 5 ms, not up to 20, until the app notices that it wants a sector.
-- **READY with the drive enabled and no SD card** (#10): the virtual 1541 stays off the IEC bus until its own ROM has started.
+- **SD card** (#9): the machine runs on while it waits for a sector, as with a real card, so music plays on while a program loads (Second Reality's end credits). It is only stopped when an
+  answer takes longer than 50 ms. The app also answers one sector after the other at once, not one per poll.
+- **READY with the drive enabled and no SD card** (#10, confirmed on the hardware): the virtual 1541 stays off the IEC bus until its own ROM has started.
 - *Reset* and *Restart Core* are the first two rows of the Home page (SDK 0.9.0). *Restart Core* also loads the ROM files again and takes the place of *Reload ROMs, reset*.
 
 New in v0.3.7: built on the 0.3.7 release; a folder as SD card or as disk, and "Mount folder and run" (#8); JiffyDOS on the IEC bus (#6).

@@ -767,12 +767,34 @@ static int x16_release(CoreCtx *c, char *msg, int msglen)
     return 0;
 }
 
+// The SD card's sector mailbox (issue #9). The poll task calls the service once per period, also in a burst, so one round of sec_service() was one sector per period. A program that loads
+// asks for the next sector 1 to 2 ms after the last one: stay for it, SD_NEXT_MS after each sector and SD_STAY_MS at most (the menu loop is lower and gets its turn between two calls).
+enum { SD_NEXT_MS = 4, SD_STAY_MS = 16, SD_LOOKS = 200000 };   // SD_LOOKS: an end without a clock
+static bool sd_serve(CoreCtx *c)
+{
+    if (!sec_service(c, 16)) {
+        return false;
+    }
+    const uint32_t t0 = c->io->now_ms();
+    uint32_t last = t0;
+    for (int looks = 0; looks < SD_LOOKS; looks++) {
+        const uint32_t now = c->io->now_ms();
+        if (now - last >= SD_NEXT_MS || now - t0 >= SD_STAY_MS) {
+            break;
+        }
+        if (sec_service(c, 1)) {
+            last = c->io->now_ms();
+        }
+    }
+    return true;
+}
+
 static int op_service(CoreCtx *c, const OpArgs &, OpOut &o)
 {
     engines_of(c);
     pad_pace(c);                                              // the USB pads every period
     mouse_sink_pace(c);                                       // the USB mouse: a delta pair per interval into X16_MOUSE_DX/DY (the SMC makes PS/2 packets of it)
-    if (sec_service(c, 16)) {                                 // the SD card's sector mailbox: a card is read sector after sector, call again at once
+    if (sd_serve(c)) {                                        // the SD card: a card is read sector after sector, call again at once
         o.more = true;
     }
     sec_idle(c);                                              // the idle sync of a written image

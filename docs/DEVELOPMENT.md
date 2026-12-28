@@ -10,6 +10,8 @@ Condensed from the former plan and build-steps documents.
 - CPU clock (`x16_bus.v`): a tick the CPU cannot use (cache miss, device wait) is owed, up to 63, and made up by memory and internal cycles. An I/O access is never early, but for one tick
   when ticks are owed and it is 4 or more cycles after the last one (9 clk_m instead of 12 at 8 MHz, the least v0.3.7 had). Bench: `run_pace.sh`. Measured with `run_perf.sh`: 8.00, 10.00 and about 19 MHz
   (v0.3.7: 7.52, 9.60, 16.6); the worst case of `run_pace.sh` at 8 MHz: 7.8 (v0.3.7: 6.2).
+- SD card waits (`x16_sd.v`, `hold`): the machine is held only after GRACE = 50 ms without an answer; the KERNAL's driver polls for about 280 ms at 8 MHz (110 ms at Fast). A written block waits until
+  the app is done with a read that was given up (both use the staging sector). Bench: `run_sd.sh`. App: `sd_serve()` in `x16.cc` stays for the next sector.
 - Virtual 1541: `x16_drvgate.v` keeps its lines off the bus from power-on or reset until its ROM has let go of CLK and DATA (issue #10; `run_drvgate.sh`, `run_iecdrv.sh +selftest=1`).
 - Memory: low RAM, 512 KB banked RAM and the ROM live in DDR2 behind a line cache that holds the CPU on a miss.
 - Peripherals: two via6522, SMC model on I2C (keyboard as IBM key numbers), USB pad service, SD card as a gateware SPI SDHC (`x16_sd.v`).
