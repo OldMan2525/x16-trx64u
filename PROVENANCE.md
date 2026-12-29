@@ -29,7 +29,7 @@ The upstream repository holds no licence file at that commit (root: ALU.v, READM
 | README.md | unchanged | 58fa829aac258e251c7f8a935ac7beaaa5d244b3ffe7ab85b960b33a54ebec9f |
 | cpu_65c02.v | unchanged | b88b7873abf5fccbbdce3cdf43be3528ee7633296aa886bd00da1888ad5804ca |
 
-Derived here: `cores/x16/rtl/cpu65c02/cpu_65c02_x16.v` = `cpu_65c02.v` + `cores/x16/rtl/cpu65c02-dimux.patch` (DIMUX = DI; the header, with its notice, is kept as is).
+Derived here: `cores/x16/rtl/cpu65c02/cpu_65c02_x16.v` = `cpu_65c02.v` + `cores/x16/rtl/cpu65c02-x16.patch` (DIMUX = DI, WAI, D and B on interrupts, idle and vector pull outputs; the header, with its notice, is kept as is).
 Not taken from upstream: cpu.v.
 
 ### 1.2 jotego/jt51

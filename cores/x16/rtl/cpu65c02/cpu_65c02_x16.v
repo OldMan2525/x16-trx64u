@@ -48,7 +48,7 @@
 
 // `define IMPLEMENT_CORRECT_BCD_FLAGS
 
-module cpu_65c02( clk, reset, AB, DI, DO, WE, IRQ, NMI, RDY, SYNC );
+module cpu_65c02( clk, reset, AB, DI, DO, WE, IRQ, NMI, RDY, SYNC, IDLE, VEC, WAITING );
 
 input clk;              // CPU clock
 input reset;            // reset signal
@@ -60,6 +60,9 @@ input IRQ;              // interrupt request
 input NMI;              // non-maskable interrupt request
 input RDY;              // Ready signal. Pauses CPU when RDY=0
 output reg SYNC;        // AB is first cycle of the intruction
+output IDLE;            // x16: no real bus cycle: the address of an indexed access before its carry is in (see below)
+output VEC;             // x16: this cycle reads an interrupt or reset vector (the VPB pin of the WDC 65C02)
+output WAITING;         // x16: WAI has been decoded and no interrupt has come yet: the owner of RDY must hold it low
 
 /*
  * internal signals
@@ -488,7 +491,7 @@ always @*
 
         PUSH1:   DO = php ? P : ADD;
 
-        BRK2:    DO = (IRQ | NMI_edge) ? (P & 8'b1110_1111) : P;
+        BRK2:    DO = int_q ? (P & 8'b1110_1111) : P;     // x16: what DECODE saw, not the line as it is now
 
         default: DO = store_zero ? 8'b0 : regfile;
     endcase
@@ -885,7 +888,9 @@ always @(posedge clk)
  * Update D flag
  */
 always @(posedge clk )
-    if( state == RTI2 )
+    if( state == BRK3 )      // x16: the 65C02 clears D on every interrupt and on reset
+        D <= 0;
+    else if( state == RTI2 )
         D <= DIMUX[3];
     else if( state == DECODE ) begin
         if( sed ) D <= 1;
@@ -934,7 +939,7 @@ always @(posedge clk )
     if( RDY )
         DIHOLD <= DI;
 
-assign DIMUX = DI;   // x16: DI is held by x16_cpu between enables, so AB must not depend on RDY (see rtl/cpu65c02-dimux.patch)
+assign DIMUX = DI;   // x16: DI is held by x16_cpu between enables, so AB must not depend on RDY (see rtl/cpu65c02-x16.patch)
 
 /*
  * Microcode state machine
@@ -1396,6 +1401,33 @@ always @*
             default: cond_true = 1; // BRA is 80
     endcase
 
+
+/*
+ * x16: the parts of a WDC 65C02 that the core lacked
+ *  int_q   : the BRK sequence that runs was started by an interrupt (B is pushed as 0 even if the line has gone up again meanwhile)
+ *  IDLE    : ABS,X / ABS,Y / (ZP),Y put the address without the page carry on the bus first; if another cycle follows (page crossed, or a store),
+ *            this one must not reach a device: it was a read of the page below, or a second access to the same register
+ *  VEC     : BRK3 reads the low byte of the vector, the JMP0 after it the high byte
+ *  WAITING : WAI ($CB) stops in REG until IRQ (whatever I is) or NMI
+ */
+reg int_q = 0, vec_hi = 0, wai = 0;
+always @(posedge clk)
+    if( state == DECODE && RDY )
+        int_q <= (IRQ & ~I) | NMI_edge;
+
+always @(posedge clk)
+    if( RDY )
+        vec_hi <= state == BRK3;
+
+always @(posedge clk)
+    if( reset | IRQ | NMI_edge )
+        wai <= 0;
+    else if( state == DECODE && RDY )
+        wai <= IR == 8'hCB;
+
+assign IDLE = (state == ABSX1 && (CO | store | write_back)) || (state == INDY2 && (CO | store));
+assign VEC = state == BRK3 || (state == JMP0 && vec_hi);
+assign WAITING = wai;
 
 reg NMI_1 = 0;          // delayed NMI signal
 
