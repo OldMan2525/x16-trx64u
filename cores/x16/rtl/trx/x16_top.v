@@ -208,12 +208,13 @@ module x16_top #(
         .e_wdf_data(e_wdf_data), .e_wdf_mask(e_wdf_mask), .e_wdf_wren(e_wdf_wren));
 
     // ---------------------------------------------------------------- audio: clk_m -> mclk
+    // the machine's 16 bit mix (vera + ym) / 2 fills the 24 bit output: it cannot clip here, and the host's master volume (100 % = unchanged) comes behind it. Up to v0.3.10.1 it was half of this.
     reg signed [15:0] hl = 16'sd0, hr = 16'sd0;
     always @(posedge clk_m) if (out_strobe) begin hl <= out_l; hr <= out_r; end
     (* ASYNC_REG = "TRUE" *) reg [31:0] a_a = 32'd0, a_b = 32'd0; reg [31:0] a_q = 32'd0;
     (* ASYNC_REG = "TRUE" *) reg [1:0] mh_s = 2'b11;
-    wire [23:0] nal = mh_s[1] ? 24'sd0 : {a_q[31], a_q[31:16], 7'd0};
-    wire [23:0] nar = mh_s[1] ? 24'sd0 : {a_q[15], a_q[15:0], 7'd0};
+    wire [23:0] nal = mh_s[1] ? 24'sd0 : {a_q[31:16], 8'd0};
+    wire [23:0] nar = mh_s[1] ? 24'sd0 : {a_q[15:0], 8'd0};
     always @(posedge mclk) begin
         a_a <= {hl, hr}; a_b <= a_a; if (a_a == a_b) a_q <= a_b;
         mh_s <= {mh_s[0], mhold | mreset};

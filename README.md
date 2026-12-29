@@ -52,6 +52,7 @@ This is a large core: host and core are one bitstream, so the version of the ins
 New since v0.3.10.1 (in test):
 - **65C02** (#9): it now behaves as the chip in a real X16 where it did not: WAI waits for an interrupt, an interrupt clears decimal mode and is never taken for a BRK, indexed instructions touch a device
   register once and never one on the page below, and only a real interrupt switches the ROM to bank 0. Meant for *Second Reality X16*, which failed with the 65C02 and ran with the 65C816; not yet confirmed on the hardware.
+- **Volume**: the sound is twice as loud (+6 dB). Volume 100 % now is what 200 % was before, so turn it down before the first start.
 
 New in v0.3.10.1 (*Second Reality X16* ran to the end without stutter with the 65C816 at 8 MHz, VERA pacing Off):
 - **SD card** (#9): the machine runs on while it waits for a sector, as with a real card, so music plays on while a program loads (Second Reality's end credits). It is only stopped when an

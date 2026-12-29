@@ -127,6 +127,16 @@ module tb_x16_top;
         end
         $display("B: buffer 0 pixels != %h: %0d, e_ writes %0d, outside window %0d, c_ writes %0d", exp565, nbad, fb.writes, fb.bad, ddr.writes);
         if (nbad != 0 || fb.bad != 0) errs = errs + 1;
+        // audio level: the machine's 16 bit samples fill the 24 bit output, sign and both ends right
+        begin : lev
+            integer t; reg signed [15:0] sl, sr;
+            for (t = 0; t < 5; t = t + 1) begin
+                case (t) 0: begin sl = 16'sh7FFF; sr = 16'sh8000; end 1: begin sl = 16'sh8000; sr = 16'sh7FFF; end 2: begin sl = 1; sr = -1; end 3: begin sl = -12345; sr = 23456; end default: begin sl = 0; sr = 0; end endcase
+                force top.hl = sl; force top.hr = sr; #20000;
+                if (al !== sl * 256 || ar !== sr * 256) begin errs = errs + 1; $display("B FAIL audio level: %0d %0d gives %0d %0d", sl, sr, al, ar); end
+            end
+            release top.hl; release top.hr;
+        end
         wait (doneA);
         if (errs == 0) $display("TB_X16_TOP PASS"); else $display("TB_X16_TOP FAIL (%0d)", errs);
         $finish;
