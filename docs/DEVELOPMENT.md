@@ -41,6 +41,7 @@ Run one Vivado job at a time. `bash tools/build_x16.sh` does steps 1 and 3.
 3. `bash cores/x16/tools/build_ownapp.sh x16 <tree>`: flat bitstream (build_core.sh), the core's own app (tools/sdk_core_app.sh),
    pack (tools/pack_large_cor.sh). Output `~/trx64-artifacts/x16-<sha8>-ownapp.cor`; rename to `x16.cor` for a release.
 - v0.3.10: host 0.3.10, SDK 0.9.0, issues #9, #10, #11. The host copy is unchanged (no copied host file changed since v0.3.7). Released from 75befce3 (first build). Board: #10 confirmed, *Second Reality X16* played through; open: slight stutter in the spaceship scene, slow music in the end credits, now and then a black screen while the demo loads.
+- v0.3.10.1: ce1dcb09, build x16-2046fc0b, WNS +0.187 ns. Board: *Second Reality X16* to the end without stutter with the 65C816 at 8 MHz; with the 65C02 it fails (v0.3.10 too).
 - v0.3.5 (2026-12-20): build x16-def9de31, WNS +0.193 ns, board test passed (video 60/50 Hz on HDMI and A/V, all features).
 - v0.3.7 (2026-12-25): bitstream x16-9287ba12, WNS +0.205 ns; the app was relinked after it (JiffyDOS waits, no gateware change). Board tests passed: regression, folder as SD card, Mount folder and run, folder
   as disk, JiffyDOS loads with a plain and with a JiffyDOS 1541 ROM.
