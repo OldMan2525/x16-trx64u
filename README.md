@@ -49,6 +49,10 @@ Core tag `vX.Y.Z` is built from TRX64U-MultiCore `X.Y.Z`; a fourth number is a l
 
 This is a large core: host and core are one bitstream, so the version of the installed host does not have to match. v0.3.10 and v0.3.10.1 were tested on a C64U with host 0.3.9.
 
+New since v0.3.10.2 (in test):
+- **65C02** (#9): decimal mode no longer survives a reset (the red screen "HW FAULT B0" after a crash), and ADC/SBC directly after SED, CLD or PLP use the new decimal setting. This does not fix the crashes of
+  *Second Reality X16* with the 65C02.
+
 New in v0.3.10.2:
 - **65C02** (#9): it now behaves as the chip in a real X16 where it did not: WAI waits for an interrupt, an interrupt clears decimal mode and is never taken for a BRK, indexed instructions touch a device
   register once and never one on the page below, and only a real interrupt switches the ROM to bank 0. Meant for *Second Reality X16*, which failed with the 65C02 and ran with the 65C816; not yet confirmed on the hardware.
@@ -58,8 +62,8 @@ New in v0.3.10.1 (*Second Reality X16* ran to the end without stutter with the 6
 - **SD card** (#9): the machine runs on while it waits for a sector, as with a real card, so music plays on while a program loads (Second Reality's end credits). It is only stopped when an
   answer takes longer than 50 ms. The app also answers one sector after the other at once, not one per poll.
 
-Known in v0.3.10 and v0.3.10.1 (#9): with **CPU** set to **65C02**, *Second Reality X16* often ends in a black screen while it loads, or stops early in the intro. Set **CPU** to **65C816** and choose
-*Restart Core* for it. v0.3.10.2 is meant to fix it; if it still fails with the 65C02, use the 65C816 and report it in #9.
+Known in v0.3.10, v0.3.10.1 and v0.3.10.2 (#9): with **CPU** set to **65C02**, *Second Reality X16* often ends in a black screen while it loads, or stops early in the intro. Set **CPU** to **65C816** and choose
+*Restart Core* for it. v0.3.10.2 does not fix it either: use the 65C816.
 
 New in v0.3.10 (on the hardware so far: the start with the drive enabled, and the *Second Reality X16* demo played through):
 - **CPU speed** (#9, #11): 8 and 10 MHz are kept in ordinary code. Clock ticks lost while the memory was busy are made up; before, 8 MHz was about 7.5 MHz, less in code that

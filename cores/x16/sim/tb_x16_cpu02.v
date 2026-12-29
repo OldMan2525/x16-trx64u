@@ -47,6 +47,15 @@ module tb_x16_cpu02;
         // D: main adds in decimal, the handler in binary
         init; put(8'hF8); put(8'h58); put(8'hCB); put(8'hA9); put(8'h09); put(8'h18); put(8'h69); put(8'h01); put(8'h85); put(8'h21); put(8'h80); put(8'hFE);
         go(40); irq_n = 0; repeat (120 * div) @(negedge clk); chk(ram[16'h13] == 8'h0A && !ram[16'h11][3], "D is not cleared by an interrupt"); chk(ram[16'h12][3] && ram[16'h21] == 8'h10, "D does not come back");
+        // D right after SED, CLD, PLP: 09 + 01
+        init; put(8'hD8); put(8'h18); put(8'hA9); put(8'h09); put(8'hF8); put(8'h69); put(8'h01); put(8'h85); put(8'h21); put(8'h18); put(8'hA9); put(8'h09); put(8'hD8); put(8'h69); put(8'h01); put(8'h85); put(8'h22);
+        put(8'hA9); put(8'h3C); put(8'h48); put(8'hA9); put(8'h09); put(8'h28); put(8'h69); put(8'h01); put(8'h85); put(8'h23); put(8'h80); put(8'hFE); go(150);
+        chk(ram[16'h21] == 8'h10, "SED, ADC"); chk(ram[16'h22] == 8'h0A, "CLD, ADC"); chk(ram[16'h23] == 8'h10, "PLP, ADC");
+        // reset in the middle of SED SED SED ... (a crash): the memory check of the X16 ROM (HW FAULT B0) must give $55
+        for (i = 0; i < 6; i = i + 1) begin : rs integer p; p = i;
+          init; for (i = 16'h200; i < 16'h300; i = i + 1) ram[i] = 8'hF8; go(30); repeat (p) @(negedge clk); reset = 1; repeat (4) @(negedge clk); n = 16'h200;
+          put(8'h78); put(8'hA9); put(8'h55); put(8'h85); put(8'h02); put(8'h0A); put(8'h45); put(8'h02); put(8'hE6); put(8'h02); put(8'h65); put(8'h02); put(8'h85); put(8'h24); put(8'h80); put(8'hFE); ram[16'h24] = 0;
+          go(80); chk(ram[16'h24] == 8'h55, "D survives a reset (HW FAULT B0)"); i = p; end
         // B: a line that is down for a few cycles only
         for (i = 1; i < 9; i = i + 1) begin : pl integer p; p = i;
           init; put(8'h58); put(8'h80); put(8'hFE); go(40); pulse = p; c = 0; irq_n = 0; repeat (100 * div) @(negedge clk); chk(ram[16'h10] == 0 || !ram[16'h12][4], "an interrupt looks like a BRK"); i = p; end

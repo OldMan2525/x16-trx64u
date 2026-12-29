@@ -1236,12 +1236,15 @@ always @(posedge clk )
                 default:        adc_sbc <= 0;
         endcase
 
+// x16: D as SED, CLD or PLP right before leaves it (D itself is written in the same DECODE, one clock too late if that takes one clock only)
+wire D_now = state != DECODE ? D : plp ? ADD[3] : cld ? 1'b0 : sed ? 1'b1 : D;
+
 always @(posedge clk )
      if( (state == DECODE || state == BRK0) && RDY )
         casex( IR )
                 8'b0111_0010,   // ADC (zp)
                 8'b011x_xx01:   // ADC
-                                adc_bcd <= D;
+                                adc_bcd <= D_now;
 
                 default:        adc_bcd <= 0;
         endcase
@@ -1372,7 +1375,9 @@ always @(posedge clk )
  * special instructions
  */
 always @(posedge clk )
-     if( state == DECODE && RDY ) begin
+     if( reset )              // x16: what the instruction before a reset wanted must not be done in the first DECODE after it (SED: D set, the memory check of the ROM fails)
+        { php, clc, plp, sec, cli, sei, clv, cld, sed } <= 0;
+     else if( state == DECODE && RDY ) begin
         php <= (IR == 8'h08);
         clc <= (IR == 8'h18);
         plp <= (IR == 8'h28);
