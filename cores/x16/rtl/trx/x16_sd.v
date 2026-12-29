@@ -14,7 +14,9 @@
 // just sampled), so the next bit is valid a whole clock before it is sampled. The first bit of the next byte is txn, which the byte decision (two clocks after
 // the eighth rise) has set before the earliest next sample (txstart can follow the busy fall at once in fast mode).
 `timescale 1ns / 1ps
-module x16_sd (
+module x16_sd #(
+    parameter integer GRACE = 1250000               // clk_m the machine runs on while it waits for the application (50 ms), see `hold`
+) (
     input  wire         clk,
     input  wire         rst,
     input  wire         sck,
@@ -36,7 +38,7 @@ module x16_sd (
     input  wire [127:0] sd_wdata,
     output reg  [127:0] sd_rdata = 128'd0,
     output wire         busy,
-    output wire         hold,                       // the machine stands while the application has not answered (see below)
+    output wire         hold,                       // the machine stands when the application has not answered for GRACE clocks (see below)
     output reg  [31:0]  st_reads = 32'd0,
     output reg  [31:0]  st_writes = 32'd0,
     output reg  [7:0]   st_last_cmd = 8'd0
@@ -82,6 +84,7 @@ module x16_sd (
     reg [15:0] crc = 16'd0;
     reg        src_reg = 1'b0, src_cid = 1'b0;
     reg        blk_ready = 1'b0, skip_ack = 1'b0, wr_complete = 1'b0;
+    reg        wr_want = 1'b0;                       // a written block waits for the staging sector: the application may still be filling it for a read that was given up
     reg [1:0]  busy_min = 2'd0;                      // a card is busy for a while after a block (the data response, then 0x00 bytes): at least this many
     reg        multi = 1'b0;
     reg [31:0] cur_lba = 32'd0;
@@ -99,6 +102,9 @@ module x16_sd (
     assign miso = (present && !ss_n) ? (bc == 3'd0 ? txn[7] : txc[3'd7 - bc]) : 1'b1;
     assign busy = (st != ST_IDLE) | mb_pend | jobrun | (ws != 5'd31) | (rs != 5'd31);
 
+    // The machine runs on while it waits, as with a real card: the KERNAL (fat32/sdcard.s) polls for the token 65,536 times (about 280 ms at 8 MHz, 110 ms at Fast) and for the end of a write
+    // about twice as long, with interrupts on. So the music goes on while a program loads (up to v0.3.10's first build the machine stood still for every sector: Second Reality's end
+    // credits played slow and broken while a picture was loaded, issue #9). Only an answer that takes longer than GRACE stops the machine, so that no driver runs into its timeout:
     // The application takes milliseconds for a block (a seek in a big image on the stick walks its FAT chain), the machine's own driver gives up after a
     // fixed number of polls (the Next's firmware: 5,000 INs of the data port, tens of milliseconds at 28 MHz). A real card is as fast as its owner expects;
     // this one is as slow as its application, so the machine's time stands still for as long as the application takes: the master clock is held (zxn_clk)
@@ -113,12 +119,12 @@ module x16_sd (
     wire        waiting = (st == ST_RDWAIT && !blk_ready && polls[3] && (mb_pend || jobrun || done_w)) ||
                           (st == ST_WBUSY && busy_min == 2'd0 && !wr_complete);
     reg [27:0]  wcnt = 28'd0;
-    reg         gave_up = 1'b0;
+    reg         gave_up = 1'b0, late = 1'b0;
     always @(posedge clk) begin
-        if (!waiting || rst) begin wcnt <= 28'd0; gave_up <= 1'b0; end
-        else if (!gave_up) begin wcnt <= wcnt + 28'd1; if (&wcnt) gave_up <= 1'b1; end
+        if (!waiting || rst) begin wcnt <= 28'd0; gave_up <= 1'b0; late <= 1'b0; end
+        else if (!gave_up) begin wcnt <= wcnt + 28'd1; if (wcnt >= GRACE) late <= 1'b1; if (&wcnt) gave_up <= 1'b1; end
     end
-    assign hold = waiting & ~gave_up & present;
+    assign hold = waiting & late & ~gave_up & present;
 
     function [15:0] crc16(input [15:0] c, input [7:0] d);
         integer i;
@@ -171,7 +177,7 @@ module x16_sd (
         sd_start <= 1'b0; byte_ev <= 1'b0; pwe <= 1'b0;
         if (rst || !present) begin
             st <= ST_IDLE; mb_pend <= 1'b0; bc <= 3'd0; acmd <= 1'b0; idle <= 1'b1; txn <= 8'hFF; txc <= 8'hFF;
-            blk_ready <= 1'b0; skip_ack <= 1'b0; multi <= 1'b0; wr_complete <= 1'b0;
+            blk_ready <= 1'b0; skip_ack <= 1'b0; multi <= 1'b0; wr_complete <= 1'b0; wr_want <= 1'b0;
             jobrun <= 1'b0; done_w <= 1'b0; rkv <= 1'b0;
         end
         if (st != ST_RDWAIT) polls <= 4'd0;
@@ -264,7 +270,7 @@ module x16_sd (
             ST_WCRC1: st <= ST_WCRC2;
             ST_WCRC2: begin
                 txn <= 8'h05; st <= ST_WBUSY; wr_complete <= 1'b0; busy_min <= 2'd3;
-                sd_start <= 1'b1; sd_to_ddr <= 1'b1; jobrun <= 1'b1; job_dir <= 1'b1; rkv <= 1'b0; st_writes <= st_writes + 32'd1;
+                wr_want <= 1'b1; st_writes <= st_writes + 32'd1;
             end
             ST_WBUSY: begin
                 if (busy_min != 2'd0) begin busy_min <= busy_min - 2'd1; txn <= 8'h00; end
@@ -275,6 +281,9 @@ module x16_sd (
             end
             default: st <= ST_IDLE;
             endcase
+        end
+        if (wr_want && !mb_pend && !jobrun && present && !rst) begin
+            wr_want <= 1'b0; sd_start <= 1'b1; sd_to_ddr <= 1'b1; jobrun <= 1'b1; job_dir <= 1'b1; rkv <= 1'b0;
         end
         // ---------------- the app's answer to the mailbox
         if (mb_ack && mb_pend) begin

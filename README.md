@@ -52,8 +52,9 @@ This is a large core: host and core are one bitstream, so the version of the ins
 New in v0.3.10 (on the hardware so far: the start with the drive enabled, and the *Second Reality X16* demo played through):
 - **CPU speed** (#9, #11): 8 and 10 MHz are kept in ordinary code. Clock ticks lost while the memory was busy are made up; before, 8 MHz was about 7.5 MHz, less in code that
   draws through VERA from scattered memory. Accesses to VERA and the other chips do not get closer together than before. **VERA pacing** stays Off by default: it only slows programs down.
-- **SD card** (#9): the machine waits at most 5 ms, not up to 20, until the app notices that it wants a sector.
-- **READY with the drive enabled and no SD card** (#10): the virtual 1541 stays off the IEC bus until its own ROM has started.
+- **SD card** (#9): the machine runs on while it waits for a sector, as with a real card, so music plays on while a program loads (Second Reality's end credits). It is only stopped when an
+  answer takes longer than 50 ms. The app also answers one sector after the other at once, not one per poll.
+- **READY with the drive enabled and no SD card** (#10, confirmed on the hardware): the virtual 1541 stays off the IEC bus until its own ROM has started.
 - *Reset* and *Restart Core* are the first two rows of the Home page (SDK 0.9.0). *Restart Core* also loads the ROM files again and takes the place of *Reload ROMs, reset*.
 
 Known in v0.3.10, being worked on (#9): in *Second Reality X16* the spaceship scene may still stutter slightly, and the music slows down and sounds rough while pictures load in

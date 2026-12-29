@@ -397,6 +397,16 @@ int main()
             r.io.regs[X16_MBOX_STATUS] = 1;
             for (int i = 0; i < 4; i++) r.io.regs[X16_MBOX_LBA + i] = 0;
             CHECK_EQ(sec_service(&r.c, 1), 1);
+            {   // issue #9: a program that loads asks again at once: one call of the service answers more than the 16 of one round, and it comes back even when the requests never end
+                r.io.log.clear();
+                OpResult sr;
+                memset(&sr, 0, sizeof(sr));
+                CHECK_EQ(ops_call(&r.c, "x16.service", 0, 0, &sr), OPE_OK);
+                int answers = 0;
+                for (auto &w : r.io.log) answers += w.reg == X16_MBOX_DONE;
+                CHECK(answers > 16);
+                CHECK(sr.more);
+            }
             CHECK(r.io.ddr[X16_W_STAGE + 510] == 0x55 && r.io.ddr[X16_W_STAGE + 511] == 0xAA && r.io.ddr[X16_W_STAGE + 450] == 0x0C);
             r.io.regs[X16_MBOX_STATUS] = 0;
             CHECK_EQ(runop(r, "x16.mount_folder", "path", "/usb0/x16/", &res), OPE_OK);          // no size: 1 GB

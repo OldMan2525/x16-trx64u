@@ -1,8 +1,8 @@
 // SD card bench: VERA's real spictrl (through vera_x16's CPU port, driven like the X16 KERNAL's fat32/sdcard.s) + x16_sdif (x16_sd, x16_sdmv) + x16_ddrx + DDR2 model
-// + x16_regs + sd_app (the app model answering the mailbox from a file). Tests: init (slow: CMD0, CMD8, CMD55/ACMD41, CMD58), CMD17 in slow and fast (autotx) mode,
+// + x16_regs + sd_app (the app model answering the mailbox from a file). + hold only for an answer later than GRACE. Tests: init (slow: CMD0, CMD8, CMD55/ACMD41, CMD58), CMD17 in slow and fast (autotx) mode,
 // CMD24 write + read back, CMD18 + CMD12, CMD25 + stop token, the tag check (+badtag=1), hold. +sd=<image> (make with run_sd.sh), +ag=N autotx read spacing (clk_m).
 `timescale 1ns / 1ps
-module tb_x16_sd;
+module tb_x16_sd #(parameter GRACE = 1250000, parameter LAT = 2000);
     reg clk = 0, cpu = 0, ui = 0; always #20 clk = ~clk; always #5 cpu = ~cpu; always #6.667 ui = ~ui;
     reg reset = 1;
     // ---- VERA's CPU port
@@ -21,11 +21,11 @@ module tb_x16_sd;
         .st_addr(16'd0), .st_dev_cyc(32'd0), .st_hit(32'd0), .st_miss(32'd0), .st_paused(1'b0));
     wire [4:0] stg_k; wire stg_we; wire [127:0] stg_wl, stg_rl; wire mounted; integer n_reads, n_writes, n_bad;
     reg app_en = 1;
-    sd_app #(.LAT(2000)) app (.clk(cpu), .en(app_en), .we(rg_we), .re(rg_re), .addr(rg_a), .wdata(rg_wd), .rdata(rg_rd),
+    sd_app #(.LAT(LAT)) app (.clk(cpu), .en(app_en), .we(rg_we), .re(rg_re), .addr(rg_a), .wdata(rg_wd), .rdata(rg_rd),
         .stg_k(stg_k), .stg_we(stg_we), .stg_wline(stg_wl), .stg_rline(stg_rl), .n_reads(n_reads), .n_writes(n_writes), .n_bad(n_bad), .mounted(mounted));
     // ---- the card + DDR2
     wire q_tgl, q_we, q_dn; wire [19:0] q_line; wire [127:0] q_data, q_rdata;
-    x16_sdif sdif (.clk(clk), .rst(reset), .spi_sck(sck), .spi_mosi(mosi), .spi_ss_n(ssn), .spi_miso(miso), .hold(hold),
+    x16_sdif #(.GRACE(GRACE)) sdif (.clk(clk), .rst(reset), .spi_sck(sck), .spi_mosi(mosi), .spi_ss_n(ssn), .spi_miso(miso), .hold(hold),
         .sd_present(m_mnt), .sd_sectors(m_sz), .sd_pend(sd_pend), .sd_wr(sd_wr), .sd_seq(sd_seq), .sd_lba(sd_lba), .sd_ack_tgl(ack_tgl), .sd_ack_tag(ack_tag),
         .q_req_tgl(q_tgl), .q_req_line(q_line), .q_req_we(q_we), .q_req_data(q_data), .q_done_tgl(q_dn), .q_rdata(q_rdata));
     wire owns, e_en, e_rdy, e_wren, e_rdv; wire [2:0] e_cmd; wire [26:0] e_addr; wire [127:0] e_wd, e_rd; wire [15:0] e_mask;
@@ -144,7 +144,8 @@ module tb_x16_sd;
         ok_i = 0; for (i = 0; i < 1024; i = i + 1) if (buf_sec[i] !== wsec[i]) ok_i = ok_i + 1;
         if (ok_i) begin errs = errs + 1; $display("FAIL CMD25 read back: %0d bytes differ", ok_i); end else $display("ok   CMD25 x2 + read back");
         $display("app: reads %0d writes %0d badtag answers %0d, machine held %0d clk_m (%0d us)", n_reads, n_writes, n_bad, hold_clks, hold_clks / 25);
-        if (hold_clks == 0) begin errs = errs + 1; $display("FAIL hold never asserted"); end
+        // the machine runs on unless an answer takes longer than GRACE (LAT is in cpu_clk = 4 per clk_m)
+        if ((LAT / 4 > GRACE) != (hold_clks != 0)) begin errs = errs + 1; $display("FAIL hold: %0d clk_m with GRACE %0d, answers after %0d", hold_clks, GRACE, LAT / 4); end
         if (errs == 0) $display("PASS tb_x16_sd"); else $display("FAIL tb_x16_sd errs=%0d", errs);
         $finish;
     end
