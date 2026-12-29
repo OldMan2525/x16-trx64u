@@ -4,7 +4,7 @@ A Commander X16 (65C02 or 65C816 at 8/10 MHz, VERA video, YM2151 + PSG audio, SD
 for the [TRX64U-MultiCore](https://github.com/jondalar/TRX64U-MultiCore) host on the Commodore 64 Ultimate.
 It is a large (flat, `.cfw`) core: host and core are one bitstream. Credits: [CREDITS.md](CREDITS.md).
 
-Status: experimental, core id `x16`. v0.3.10 is built from TRX64U-MultiCore 0.3.10 with SDK 0.9.0 (see "New in v0.3.10"); the host on your C64U can be another version (tested on 0.3.9). With
+Status: experimental, core id `x16`. v0.3.10.1 is built from TRX64U-MultiCore 0.3.10 with SDK 0.9.0 (see "New in v0.3.10.1"); the host on your C64U can be another version (tested on 0.3.9). With
 v0.3.7 on a C64 Ultimate it boots to READY on both CPUs; keyboard, FM/PSG audio, SD card, IEC drive, mouse, pads, Run PRG, the 18/20 MHz speeds, folders as SD card
 or disk, and loading with JiffyDOS work (board tests 24 and 25 Dec 2026).
 
@@ -37,7 +37,7 @@ On the build machine (Vivado 2024.1 container, `build_core.sh` in `~/bin`): `bas
 (SDK 0.9.0) and the `.cor`, about 45 minutes. Benches: `cores/x16/sim/run_all.sh` (iverilog). The single steps are in `docs/DEVELOPMENT.md`.
 
 ## Versioning
-Core tag `vX.Y.Z` is built from TRX64U-MultiCore `X.Y.Z`.
+Core tag `vX.Y.Z` is built from TRX64U-MultiCore `X.Y.Z`; a fourth number is a later core built from the same release.
 
 | Core | Built from |
 |---|---|
@@ -45,15 +45,20 @@ Core tag `vX.Y.Z` is built from TRX64U-MultiCore `X.Y.Z`.
 | v0.2.1 | 0.2.1 (update the host first: install the host `.txu` and copy its `.u2a` apps to `/cores/apps/`) |
 | v0.3.5 | 0.3.5 |
 | v0.3.7 | 0.3.7 |
-| v0.3.10 | 0.3.10 |
+| v0.3.10, v0.3.10.1 | 0.3.10 |
 
-This is a large core: host and core are one bitstream, so the version of the installed host does not have to match. v0.3.10 was tested on a C64U with host 0.3.9.
+This is a large core: host and core are one bitstream, so the version of the installed host does not have to match. v0.3.10 and v0.3.10.1 were tested on a C64U with host 0.3.9.
 
-New since v0.3.10 (in test):
+New since v0.3.10.1 (in test):
 - **65C02** (#9): it now behaves as the chip in a real X16 where it did not: WAI waits for an interrupt, an interrupt clears decimal mode and is never taken for a BRK, indexed instructions touch a device
   register once and never one on the page below, and only a real interrupt switches the ROM to bank 0. Meant for *Second Reality X16*, which failed with the 65C02 and ran with the 65C816; not yet confirmed on the hardware.
-- **SD card** (#9, confirmed on the hardware with the 65C816): the machine runs on while it waits for a sector, as with a real card, so music plays on while a program loads (Second Reality's end credits). It is only stopped when an
+
+New in v0.3.10.1 (*Second Reality X16* ran to the end without stutter with the 65C816 at 8 MHz, VERA pacing Off):
+- **SD card** (#9): the machine runs on while it waits for a sector, as with a real card, so music plays on while a program loads (Second Reality's end credits). It is only stopped when an
   answer takes longer than 50 ms. The app also answers one sector after the other at once, not one per poll.
+
+Known in v0.3.10 and v0.3.10.1 (#9): with **CPU** set to **65C02**, *Second Reality X16* often ends in a black screen while it loads, or stops early in the intro. Set **CPU** to **65C816** and choose
+*Restart Core* for it. The change above is meant to fix it.
 
 New in v0.3.10 (on the hardware so far: the start with the drive enabled, and the *Second Reality X16* demo played through):
 - **CPU speed** (#9, #11): 8 and 10 MHz are kept in ordinary code. Clock ticks lost while the memory was busy are made up; before, 8 MHz was about 7.5 MHz, less in code that
@@ -61,9 +66,6 @@ New in v0.3.10 (on the hardware so far: the start with the drive enabled, and th
 - **SD card** (#9): the machine waits at most 5 ms, not up to 20, until the app notices that it wants a sector.
 - **READY with the drive enabled and no SD card** (#10, confirmed on the hardware): the virtual 1541 stays off the IEC bus until its own ROM has started.
 - *Reset* and *Restart Core* are the first two rows of the Home page (SDK 0.9.0). *Restart Core* also loads the ROM files again and takes the place of *Reload ROMs, reset*.
-
-Known in v0.3.10 (#9): with the **65C02**, *Second Reality X16* often ends in a black screen while it loads, or stops early in the intro; set **CPU** to **65C816** for it. In the end credits the music slows
-down while pictures load.
 
 New in v0.3.7: built on the 0.3.7 release; a folder as SD card or as disk, and "Mount folder and run" (#8); JiffyDOS on the IEC bus (#6).
 New in v0.3.5: built on the 0.3.5 release with its own app; new setting **Video system** (NTSC 60 Hz / PAL 50 Hz, HDMI and the A/V port);
