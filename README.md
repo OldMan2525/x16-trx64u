@@ -4,7 +4,7 @@ A Commander X16 (65C02 or 65C816 at 8/10 MHz, VERA video, YM2151 + PSG audio, SD
 for the [TRX64U-MultiCore](https://github.com/jondalar/TRX64U-MultiCore) host on the Commodore 64 Ultimate.
 It is a large (flat, `.cfw`) core: host and core are one bitstream. Credits: [CREDITS.md](CREDITS.md).
 
-Status: experimental, core id `x16`. v0.3.10 is built for the TRX64U-MultiCore **0.3.10** host with SDK 0.9.0 (in test, see "New in v0.3.10"). With
+Status: experimental, core id `x16`. v0.3.10 is built from TRX64U-MultiCore 0.3.10 with SDK 0.9.0 (see "New in v0.3.10"); the host on your C64U can be another version (tested on 0.3.9). With
 v0.3.7 on a C64 Ultimate it boots to READY on both CPUs; keyboard, FM/PSG audio, SD card, IEC drive, mouse, pads, Run PRG, the 18/20 MHz speeds, folders as SD card
 or disk, and loading with JiffyDOS work (board tests 24 and 25 Dec 2026).
 
@@ -37,9 +37,9 @@ On the build machine (Vivado 2024.1 container, `build_core.sh` in `~/bin`): `bas
 (SDK 0.9.0) and the `.cor`, about 45 minutes. Benches: `cores/x16/sim/run_all.sh` (iverilog). The single steps are in `docs/DEVELOPMENT.md`.
 
 ## Versioning
-Core tag `vX.Y.Z` is built and tested against TRX64U-MultiCore host `X.Y.Z`.
+Core tag `vX.Y.Z` is built from TRX64U-MultiCore `X.Y.Z`.
 
-| Core | Host |
+| Core | Built from |
 |---|---|
 | v0.2.0 | 0.2.0 |
 | v0.2.1 | 0.2.1 (update the host first: install the host `.txu` and copy its `.u2a` apps to `/cores/apps/`) |
@@ -47,15 +47,18 @@ Core tag `vX.Y.Z` is built and tested against TRX64U-MultiCore host `X.Y.Z`.
 | v0.3.7 | 0.3.7 |
 | v0.3.10 | 0.3.10 |
 
-A core runs only on the host it was built for, or higher where the host says so. v0.3.10 needs host 0.3.10.
+This is a large core: host and core are one bitstream, so the version of the installed host does not have to match. v0.3.10 was tested on a C64U with host 0.3.9.
 
-New in v0.3.10 (not yet confirmed on the hardware unless it says so):
+New in v0.3.10 (on the hardware so far: the start with the drive enabled, and the *Second Reality X16* demo played through):
 - **CPU speed** (#9, #11): 8 and 10 MHz are kept in ordinary code. Clock ticks lost while the memory was busy are made up; before, 8 MHz was about 7.5 MHz, less in code that
   draws through VERA from scattered memory. Accesses to VERA and the other chips do not get closer together than before. **VERA pacing** stays Off by default: it only slows programs down.
 - **SD card** (#9): the machine runs on while it waits for a sector, as with a real card, so music plays on while a program loads (Second Reality's end credits). It is only stopped when an
   answer takes longer than 50 ms. The app also answers one sector after the other at once, not one per poll.
 - **READY with the drive enabled and no SD card** (#10, confirmed on the hardware): the virtual 1541 stays off the IEC bus until its own ROM has started.
 - *Reset* and *Restart Core* are the first two rows of the Home page (SDK 0.9.0). *Restart Core* also loads the ROM files again and takes the place of *Reload ROMs, reset*.
+
+Known in v0.3.10, being worked on (#9): in *Second Reality X16* the spaceship scene may still stutter slightly, and the music slows down and sounds rough while pictures load in
+the end credits (the machine stands still while it waits for the SD card). Loading the demo sometimes ends in a black screen; if a reset does not help, switch the C64U off completely and start again.
 
 New in v0.3.7: built on the 0.3.7 release; a folder as SD card or as disk, and "Mount folder and run" (#8); JiffyDOS on the IEC bus (#6).
 New in v0.3.5: built on the 0.3.5 release with its own app; new setting **Video system** (NTSC 60 Hz / PAL 50 Hz, HDMI and the A/V port);
