@@ -4,13 +4,14 @@ A Commander X16 (65C02 or 65C816 at 8/10 MHz, VERA video, YM2151 + PSG audio, SD
 for the [TRX64U-MultiCore](https://github.com/jondalar/TRX64U-MultiCore) host on the Commodore 64 Ultimate.
 It is a large (flat, `.cfw`) core: host and core are one bitstream. Credits: [CREDITS.md](CREDITS.md).
 
-Status: experimental, core id `x16`. v0.4.0 is built from TRX64U-MultiCore 0.4.0 with SDK 0.10.0 (see "New in v0.4.0"); the host on your C64U can be another version (tested on 0.3.9). With
+Status: experimental, core id `x16`. v0.4.0 is built from TRX64U-MultiCore 0.4.0 with SDK 0.10.0 (see "New in v0.4.0"): *Second Reality X16* runs to the end on a C64 Ultimate (XC7A50T, 2026-12-30) without stutter or sound
+problems; with slow storage the end of the demo may still stutter. The file for the XC7A100T has not been tested on hardware yet. With
 v0.3.7 on a C64 Ultimate it boots to READY on both CPUs; keyboard, FM/PSG audio, SD card, IEC drive, mouse, pads, Run PRG, the 18/20 MHz speeds, folders as SD card
 or disk, and loading with JiffyDOS work (board tests 24 and 25 Dec 2026).
 
 ## Install
-Download `x16.cor` from the [latest release](../../releases/latest/download/x16.cor) and put it in the cores
-folder of the host.
+Download the file for your FPGA from the [latest release](../../releases/latest): `x16.cor` for the XC7A50T (C64 Ultimate) or `x16_100T.cor` for the XC7A100T (the host refuses the other one),
+and put it as `x16.cor` in the cores folder of the host.
 
 ## ROM you must supply
 The Commander X16 system ROM as `rom.bin` in `cores/x16/roms/` on the stick: 262,144 bytes (current releases),
@@ -34,7 +35,7 @@ Set **JiffyDOS** to On and reset. Loads from an IEC drive that speaks JiffyDOS a
 ## Build
 This repository is an overlay of a TRX64U-MultiCore **v0.4.0** tree (`cores/x16/...`; the core has its own app in `cores/x16/app`).
 On the build machine (Vivado 2024.1 container, `build_core.sh` in `~/bin`): `bash tools/build_x16.sh` makes that tree, the bitstream, the app
-(SDK 0.10.0) and the `.cor`, about 45 minutes. Benches: `cores/x16/sim/run_all.sh` (iverilog). The single steps are in `docs/DEVELOPMENT.md`.
+(SDK 0.10.0) and the `.cor` for the XC7A50T, about 45 minutes; `bash scripts/v0400.sh all` makes the files for both FPGAs. Benches: `cores/x16/sim/run_all.sh` (iverilog). The single steps are in `docs/DEVELOPMENT.md`.
 
 ## Versioning
 Core tag `vX.Y.Z` is built from TRX64U-MultiCore `X.Y.Z`; a fourth number is a later core built from the same release.
@@ -54,6 +55,7 @@ This is a large core: host and core are one bitstream, so the version of the ins
 
 New in v0.4.0:
 - Built on the 0.4.0 release with SDK 0.10.0.
+- First file for the XC7A100T.
 - **65C02** (#9): decimal mode no longer survives a reset (the red screen "HW FAULT B0" after a crash), and ADC/SBC directly after SED, CLD or PLP use the new decimal setting.
 
 New in v0.3.10.2:
