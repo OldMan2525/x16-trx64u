@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Registers the Commander X16 core in a TRX64U-MultiCore 0.3.10 checkout (0.3.8 and later: the cores have left that tree, so little is needed outside cores/x16).
+"""Registers the Commander X16 core in a TRX64U-MultiCore 0.4.0 checkout (0.3.8 and later: the cores have left that tree, so little is needed outside cores/x16).
 
   python3 cores/x16/tools/register.py [--root <checkout>]
 

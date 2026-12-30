@@ -1,12 +1,12 @@
 #!/bin/bash
-# build_ownapp.sh <id> [checkout]: build a 0.3.x LARGE core (up to 0.3.10) that has its own app (cores/<id>/app/sdk.toml) into a .cor that starts.
+# build_ownapp.sh <id> [checkout]: build a LARGE core (0.3.x, 0.4.0) that has its own app (cores/<id>/app/sdk.toml) into a .cor that starts.
 # build_core.sh packs the shared coreapp.bin, which has no code of such a core ("the code of the core ... is not in this application");
 # this runs build_core.sh, then links the core's own app from the published SDK named below (kept in ~/trx64-sdk) and packs the .cor around the new bitstream.
 # From MultiCore 0.3.8 on build_core.sh's own pack may stop for a core outside the tree: only its bitstream is used, so only a missing or failed bitstream stops this script.
 # The checkout defaults to ~/trx-<id> (one checkout per core: other sessions switch the branch of ~/TRX64U-MultiCore). No tmux needed.
 set -euo pipefail
-SDK_VERSION=0.9.0
-SDK_SHA=9f5d1c6199bc913cee6baf3ccb0f3ca20aab9eefbb5f16f5b9890484e3b279b6
+SDK_VERSION=0.10.0
+SDK_SHA=00426ecc3aa1c259f094d85282757e71230ff65f9a6aaa8e759c4bf8fe7e935b
 die() { echo "build_ownapp: $*" >&2; exit 1; }
 id=${1:?usage: build_ownapp.sh <id> [checkout]}
 repo=${2:-$HOME/trx-$id}

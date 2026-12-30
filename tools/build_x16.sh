@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Builds x16.cor for MultiCore host 0.3.10 with SDK 0.9.0 in a tree of its own (~/trx-x16-0310; no other core's tree is touched). No tmux needed.
+# Builds x16.cor for MultiCore host 0.4.0 with SDK 0.10.0 in a tree of its own (~/trx-x16-040; no other core's tree is touched). No tmux needed.
 #   bash tools/build_x16.sh          tree, build, pack (about 45 minutes; one Vivado run at a time, it refuses to start beside another)
-#   bash tools/build_x16.sh tree     host tag v0.3.10 + this repository's cores/x16, registered, checked and committed there
+#   bash tools/build_x16.sh tree     host tag v0.4.0 + this repository's cores/x16, registered, checked and committed there
 #   bash tools/build_x16.sh build    the bitstream (build_core.sh), then the core's own app and the .cor (cores/x16/tools/build_ownapp.sh) -> ~/trx64-artifacts
 # Only the committed state of this repository is built. Every step stops with "STOP:" and the reason. Safe to run again.
 set -euo pipefail
-W=$(cd "$(dirname "$0")/.." && pwd); T=${T:-$HOME/trx-x16-0310}; TAG=v0.3.10; BR=x16-0.3.10
+W=$(cd "$(dirname "$0")/.." && pwd); T=${T:-$HOME/trx-x16-040}; TAG=v0.4.0; BR=x16-0.4.0
 UP=${UP:-https://github.com/Jondalar/TRX64U-MultiCore.git}
 stop() { echo "STOP: $*" >&2; exit 1; }
 g() { git -c user.name=OldMan2525 -c user.email=81668787+OldMan2525@users.noreply.github.com "$@"; }
@@ -29,7 +29,7 @@ tree() {
   [ -z "$(git status --short --ignored cores/x16 | grep '^!!' || true)" ] || stop ".gitignore hides a file of cores/x16"
   python3 tools/core_toml.py --check || stop "core_toml.py"
   bash ci/layers_check.sh || stop "layers_check.sh"
-  git diff --cached --quiet || g commit -q -m "x16: Commander X16 on MultiCore 0.3.10 (x16-trx64u $(git -C "$W" rev-parse --short=8 HEAD))"
+  git diff --cached --quiet || g commit -q -m "x16: Commander X16 on MultiCore 0.4.0 (x16-trx64u $(git -C "$W" rev-parse --short=8 HEAD))"
   echo "tree: OK $(git log --oneline -1)"
 }
 build() {

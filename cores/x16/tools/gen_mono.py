@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Derive the X16 LARGE-core glue from the fork's SNES large core (cores/snes/mono, the model, step 10 of cores/x16/PLAN.md), for TRX64U-MultiCore v0.3.10.
+"""Derive the X16 LARGE-core glue from the fork's SNES large core (cores/snes/mono, the model, step 10 of cores/x16/PLAN.md), for TRX64U-MultiCore v0.4.0.
 
   python3 cores/x16/tools/gen_mono.py [--ref <TRX checkout, default: the tree this core is copied into>] [--check]
 
-MultiCore 0.3.8 and later have no SNES core any more (the cores live in repositories of their own), and none of the host files a large core copies changed from 0.3.7 to 0.3.10
+MultiCore 0.3.8 and later have no SNES core any more (the cores live in repositories of their own), and none of the host files a large core copies changed from 0.3.7 to 0.4.0
 (the SNES core's own repository, trx64-mc/nintendo, still has the 0.3.7 copy byte for byte), so the model is read from the tag v0.3.7 of the git repository <ref>
 (git -C <ref> fetch upstream tag v0.3.7 when it is not there). Only the core boot ROM comes from the tree itself.
 Reads (read only) cores/snes/mono/host, cores/snes/layer2_snes.v, cores/c64scpu/mono/stubs/overlay_stub.v, cores/c1541/drive_leds_map.v and writes, inside cores/x16:
@@ -280,7 +280,7 @@ def build_from(ref, mdl, out):
            "Edits to the copy for the Commander X16: top.v (mmcm_ddr CLKOUT3_DIVIDE 40 -> BUFG clk_m = 25 MHz, port clk_m on the layer-2 instance; header says so),\n"
            "pins.xdc (clk_m = mmcm_ddr/CLKOUT3 in the asynchronous clock groups); bootrom_pkg.vhd is host/bootrom_core_pkg.vhd (T320, MultiCore #392: the core's boot ROM, blob 886c4cff07\n"
            "as the VC-20's; the snes copy's own file and host/bootrom_pkg.vhd hang Core program = Flash). The snes copy already has x1 flash configuration and no TRNG (checked at v0.3.7).\n"
-           "MultiCore 0.3.8 moved the cores out of its tree; none of these files changed since v0.3.7, so the copy stays the one of that tag for host 0.3.10.\n"
+           "MultiCore 0.3.8 moved the cores out of its tree; none of these files changed since v0.3.7, so the copy stays the one of that tag for host 0.4.0.\n"
            "Why the snes copy and not host/ (as cores/cpm): the X16's picture is a frame buffer in the DDR2 shown by the host's pixel layer, and the A/V port is hdmi_out's scan-out of it with\n"
            "the standard from layer 2's av_v60 (layer2_x16.v drives it from the VID register bit); the snes copy is that path, with the layer-2 port list of layer2_snes.v this core is derived from.\n"
            "The menu overlay is replaced at build time by mono/stubs/overlay_stub.v (TRX_STUB=overlay), so overlay.v and mem/ are in the copy but not read.\n\n--- the SNES copy's FROM ---\n" + frm + "Files:\n" + "\n".join(files) + "\n")
