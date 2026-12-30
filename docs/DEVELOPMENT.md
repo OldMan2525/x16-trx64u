@@ -4,7 +4,7 @@ Condensed from the former plan and build-steps documents.
 
 ## Architecture
 - Core id `x16`, large (flat, `.cfw`) core: VERA's 128 KB VRAM alone is 32 RAMB36, over the DFX budget.
-  Overlay of the TRX64U-MultiCore 0.3.10 tree; descriptor `cores/x16/mono/core.toml`.
+  Overlay of the TRX64U-MultiCore 0.4.0 tree; descriptor `cores/x16/mono/core.toml`.
 - CPU: hoglet67 65C02 and the P65C816 both instantiated, chosen at reset (`x16_cpu.v`); 8 or 10 MHz via an NCO clock enable.
   The 65C02 is patched (`rtl/cpu65c02-x16.patch`) to behave as a WDC part: WAI, D and B on interrupts, idle cycles for unfinished indexed addresses, vector pull (`run_cpu02.sh`). RMB/SMB/BBR/BBS and STP are still NOPs.
 - Video: VERA (VGA path only), 640x480 RGB444 to a DDR2 frame writer. Audio: jt51 (YM2151) and VERA PSG.
@@ -31,16 +31,18 @@ Condensed from the former plan and build-steps documents.
 - Temporary audio diagnostic port was removed ($9F60-$9F6F is open bus again).
 TODO(user): review against the latest board results.
 
-## Build steps (large core, in a TRX64U-MultiCore v0.3.10 tree)
+## Build steps (large core, in a TRX64U-MultiCore v0.4.0 tree)
 Run one Vivado job at a time. `bash tools/build_x16.sh` does steps 1 and 3.
-1. Checkout of tag v0.3.10 that also has the tag v0.3.7 (gen_mono.py reads the SNES core from it: the cores left the tree with 0.3.8), on a new branch; `rsync -a --delete <this repo>/cores/x16/ <tree>/cores/x16/`;
+1. Checkout of tag v0.4.0 that also has the tag v0.3.7 (gen_mono.py reads the SNES core from it: the cores left the tree with 0.3.8), on a new branch; `rsync -a --delete <this repo>/cores/x16/ <tree>/cores/x16/`;
    `python3 cores/x16/tools/gen_mono.py --check` (must print `gen_mono --check: identical`); `python3 cores/x16/tools/register.py`;
    commit (`build_core.sh` refuses untracked files).
 2. Checks without Vivado: `python3 tools/core_toml.py --check`, `python3 tools/toml_a_list.py check x16`, `bash ci/layers_check.sh`. The app's tests: a checkout of trx64-mc/sdk-foundation
-   at tag `sdk-0.9.0` with `cores/x16` copied in and the ROM rows of `register.py` in its `host/app/lib/romreq_table.inc`, then `CA_GROUP=x16 bash tests/coreapp/run.sh`.
+   at tag `sdk-0.10.0` with `cores/x16` copied in and the ROM rows of `register.py` in its `host/app/lib/romreq_table.inc`, then `CA_GROUP=x16 bash tests/coreapp/run.sh`.
    Benches (iverilog): `sh cores/x16/sim/run_all.sh`.
 3. `bash cores/x16/tools/build_ownapp.sh x16 <tree>`: flat bitstream (build_core.sh), the core's own app (tools/sdk_core_app.sh),
    pack (tools/pack_large_cor.sh). Output `~/trx64-artifacts/x16-<sha8>-ownapp.cor`; rename to `x16.cor` for a release.
+- v0.4.0 (not built yet): host 0.4.0, SDK 0.10.0. The host copy is unchanged. UiAppPlatform lost `entropy` (test_uicover.cc). build_ownapp.sh links the app before the bitstream.
+- The 65C02 crashes of *Second Reality X16* on the board (two memory dumps, 30 Dec 2026): ZSMKit's `LDA #$B4 / ADC #0` gave $14 = decimal mode in the interrupt. The board ran a core before ee14f28: X16TEST's sum of ROM bank 10 was F07C, which only the older cores give on the 65C02 (their reads of $FFFA-$FFFF came from ROM bank 0); ee14f28 gives F060. The netlist of ee14f28's 65C02 was compared with the source register by register: the same.
 - v0.3.10: host 0.3.10, SDK 0.9.0, issues #9, #10, #11. The host copy is unchanged (no copied host file changed since v0.3.7). Released from 75befce3 (first build). Board: #10 confirmed, *Second Reality X16* played through; open: slight stutter in the spaceship scene, slow music in the end credits, now and then a black screen while the demo loads.
 - v0.3.10.2: ee14f28e, build x16-7e9b0fc5, WNS +0.184 ns: the 65C02 patch above, audio +6 dB. Board: *Second Reality X16* runs with the 65C816; with the 65C02 it starts and crashes (once into the monitor: BRK at $374B, RAM and ROM bank 0). HW FAULT B0 after a crash = D set after reset (SED decoded before the reset, done in the first DECODE after it), reproduced in simulation and fixed after the release.
 - v0.3.10.1: ce1dcb09, build x16-2046fc0b, WNS +0.187 ns. Board: *Second Reality X16* to the end without stutter with the 65C816 at 8 MHz; with the 65C02 it fails (v0.3.10 too).

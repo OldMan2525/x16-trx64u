@@ -4,7 +4,7 @@ A Commander X16 (65C02 or 65C816 at 8/10 MHz, VERA video, YM2151 + PSG audio, SD
 for the [TRX64U-MultiCore](https://github.com/jondalar/TRX64U-MultiCore) host on the Commodore 64 Ultimate.
 It is a large (flat, `.cfw`) core: host and core are one bitstream. Credits: [CREDITS.md](CREDITS.md).
 
-Status: experimental, core id `x16`. v0.3.10.2 is built from TRX64U-MultiCore 0.3.10 with SDK 0.9.0 (see "New in v0.3.10.2"); the host on your C64U can be another version (tested on 0.3.9). With
+Status: experimental, core id `x16`. v0.4.0 is built from TRX64U-MultiCore 0.4.0 with SDK 0.10.0 (see "New in v0.4.0"); the host on your C64U can be another version (tested on 0.3.9). With
 v0.3.7 on a C64 Ultimate it boots to READY on both CPUs; keyboard, FM/PSG audio, SD card, IEC drive, mouse, pads, Run PRG, the 18/20 MHz speeds, folders as SD card
 or disk, and loading with JiffyDOS work (board tests 24 and 25 Dec 2026).
 
@@ -32,9 +32,9 @@ Set **JiffyDOS** to On and reset. Loads from an IEC drive that speaks JiffyDOS a
 - Tested on the hardware: loading. Saving with JiffyDOS On has not been reported on yet.
 
 ## Build
-This repository is an overlay of a TRX64U-MultiCore **v0.3.10** tree (`cores/x16/...`; the core has its own app in `cores/x16/app`).
+This repository is an overlay of a TRX64U-MultiCore **v0.4.0** tree (`cores/x16/...`; the core has its own app in `cores/x16/app`).
 On the build machine (Vivado 2024.1 container, `build_core.sh` in `~/bin`): `bash tools/build_x16.sh` makes that tree, the bitstream, the app
-(SDK 0.9.0) and the `.cor`, about 45 minutes. Benches: `cores/x16/sim/run_all.sh` (iverilog). The single steps are in `docs/DEVELOPMENT.md`.
+(SDK 0.10.0) and the `.cor`, about 45 minutes. Benches: `cores/x16/sim/run_all.sh` (iverilog). The single steps are in `docs/DEVELOPMENT.md`.
 
 ## Versioning
 Core tag `vX.Y.Z` is built from TRX64U-MultiCore `X.Y.Z`; a fourth number is a later core built from the same release.
@@ -46,12 +46,15 @@ Core tag `vX.Y.Z` is built from TRX64U-MultiCore `X.Y.Z`; a fourth number is a l
 | v0.3.5 | 0.3.5 |
 | v0.3.7 | 0.3.7 |
 | v0.3.10, v0.3.10.1, v0.3.10.2 | 0.3.10 |
+| v0.4.0 | 0.4.0 |
+
+The menu and the download page of the host know three numbers only: v0.3.10, v0.3.10.1 and v0.3.10.2 all show as 0.3.10, and an installed v0.3.10 or v0.3.10.1 is not offered v0.3.10.2 as an update.
 
 This is a large core: host and core are one bitstream, so the version of the installed host does not have to match. v0.3.10 and v0.3.10.1 were tested on a C64U with host 0.3.9.
 
-New since v0.3.10.2 (in test):
-- **65C02** (#9): decimal mode no longer survives a reset (the red screen "HW FAULT B0" after a crash), and ADC/SBC directly after SED, CLD or PLP use the new decimal setting. This does not fix the crashes of
-  *Second Reality X16* with the 65C02.
+New in v0.4.0:
+- Built on the 0.4.0 release with SDK 0.10.0.
+- **65C02** (#9): decimal mode no longer survives a reset (the red screen "HW FAULT B0" after a crash), and ADC/SBC directly after SED, CLD or PLP use the new decimal setting.
 
 New in v0.3.10.2:
 - **65C02** (#9): it now behaves as the chip in a real X16 where it did not: WAI waits for an interrupt, an interrupt clears decimal mode and is never taken for a BRK, indexed instructions touch a device
@@ -62,8 +65,8 @@ New in v0.3.10.1 (*Second Reality X16* ran to the end without stutter with the 6
 - **SD card** (#9): the machine runs on while it waits for a sector, as with a real card, so music plays on while a program loads (Second Reality's end credits). It is only stopped when an
   answer takes longer than 50 ms. The app also answers one sector after the other at once, not one per poll.
 
-Known in v0.3.10, v0.3.10.1 and v0.3.10.2 (#9): with **CPU** set to **65C02**, *Second Reality X16* often ends in a black screen while it loads, or stops early in the intro. Set **CPU** to **65C816** and choose
-*Restart Core* for it. v0.3.10.2 does not fix it either: use the 65C816.
+Known in v0.3.10 and v0.3.10.1 (#9): with **CPU** set to **65C02**, *Second Reality X16* crashes: an interrupt did not clear decimal mode, so the music player overwrote the demo's code (seen in two memory
+dumps). v0.3.10.2 clears it. The 65C816 is not affected.
 
 New in v0.3.10 (on the hardware so far: the start with the drive enabled, and the *Second Reality X16* demo played through):
 - **CPU speed** (#9, #11): 8 and 10 MHz are kept in ordinary code. Clock ticks lost while the memory was busy are made up; before, 8 MHz was about 7.5 MHz, less in code that

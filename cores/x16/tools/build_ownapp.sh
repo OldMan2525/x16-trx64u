@@ -19,6 +19,19 @@ cd "$repo"
 echo "GUARD OK: $repo, branch $(git branch --show-current), $(git log --oneline -1)"
 if docker ps --format '{{.Image}}' | grep -q vivado; then die "a Vivado container is running: one build at a time"; fi
 
+# the app first: an SDK that does not fit shows in a minute, not after the bitstream
+sdk=~/trx64-sdk/trx64-sdk-$SDK_VERSION.tar.gz; mkdir -p ~/trx64-sdk
+[ -s "$sdk" ] || curl -fsSL -o "$sdk" "https://github.com/trx64-mc/sdk-foundation/releases/download/sdk-$SDK_VERSION/$(basename "$sdk")" || die "the download of SDK $SDK_VERSION"
+echo "$SDK_SHA  $sdk" | sha256sum -c --quiet || die "$sdk is not the published SDK $SDK_VERSION (delete it and run again)"
+
+sha=$(git rev-parse --short=8 HEAD)
+app=~/"$id-app"; cor=~/"$id-cor"
+rm -rf "$app" "$cor"; mkdir -p "$app" "$cor"
+echo "=== link the core's own app ($(basename "$sdk"))"
+docker run --rm --entrypoint /bin/bash --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$repo":/w -v "$(dirname "$sdk")":/sdk:ro -v "$app":/out -w /w \
+    1541u-build:latest -c "RV_PREFIX=riscv32-unknown-elf- bash tools/sdk_core_app.sh /sdk/$(basename "$sdk") $id /out" 2>&1 | tail -2
+[ -s "$app/$id.app" ] || die "the app was not linked"
+
 start=$(date +%s)
 log=~/"$id-build.log"
 echo "=== build_core.sh $id (log $log)"
@@ -35,18 +48,6 @@ if grep -nE 'CRITICAL WARNING.*(Synth 8-4445|Synth 8-2898|Designutils 20-1307|co
 bit=/srv/trx64-build/cache/multicore/runs/local/large-$id/${id}_mono.bit
 [ -s "$bit" ] || die "no bitstream at $bit"
 grep -q 'mono cache hit' "$log" || [ "$(stat -c %Y "$bit")" -ge "$start" ] || die "$bit is older than this build (tail -40 $log)"
-sdk=~/trx64-sdk/trx64-sdk-$SDK_VERSION.tar.gz; mkdir -p ~/trx64-sdk
-[ -s "$sdk" ] || curl -fsSL -o "$sdk" "https://github.com/trx64-mc/sdk-foundation/releases/download/sdk-$SDK_VERSION/$(basename "$sdk")" || die "the download of SDK $SDK_VERSION"
-echo "$SDK_SHA  $sdk" | sha256sum -c --quiet || die "$sdk is not the published SDK $SDK_VERSION (delete it and run again)"
-
-sha=$(git rev-parse --short=8 HEAD)
-app=~/"$id-app"; cor=~/"$id-cor"
-rm -rf "$app" "$cor"; mkdir -p "$app" "$cor"
-echo "=== link the core's own app ($(basename "$sdk"))"
-docker run --rm --entrypoint /bin/bash --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$repo":/w -v "$(dirname "$sdk")":/sdk:ro -v "$app":/out -w /w \
-    1541u-build:latest -c "RV_PREFIX=riscv32-unknown-elf- bash tools/sdk_core_app.sh /sdk/$(basename "$sdk") $id /out" 2>&1 | tail -2
-[ -s "$app/$id.app" ] || die "the app was not linked"
-
 name=$(sed -n 's/^name *= *"\(.*\)".*/\1/p' "cores/$id/mono/core.toml" | head -1)
 version=$(sed -n 's/^version *= *"\(.*\)".*/\1/p' "cores/$id/mono/core.toml" | head -1)
 echo "=== pack $name $version"
