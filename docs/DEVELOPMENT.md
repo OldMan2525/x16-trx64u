@@ -32,7 +32,7 @@ Condensed from the former plan and build-steps documents.
 TODO(user): review against the latest board results.
 
 ## Build steps (large core, in a TRX64U-MultiCore v0.4.0 tree)
-Run one Vivado job at a time. `bash tools/build_x16.sh` does steps 1 and 3.
+Run one Vivado job at a time. `bash scripts/v0400.sh all` builds `x16.cor` and `x16_100T.cor`, for both FPGAs. `bash tools/build_x16.sh` does steps 1 and 3 for the XC7A50T only.
 1. Checkout of tag v0.4.0 that also has the tag v0.3.7 (gen_mono.py reads the SNES core from it: the cores left the tree with 0.3.8), on a new branch; `rsync -a --delete <this repo>/cores/x16/ <tree>/cores/x16/`;
    `python3 cores/x16/tools/gen_mono.py --check` (must print `gen_mono --check: identical`); `python3 cores/x16/tools/register.py`;
    commit (`build_core.sh` refuses untracked files).
