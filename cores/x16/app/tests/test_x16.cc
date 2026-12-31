@@ -487,6 +487,67 @@ int main()
             CHECK(r.ask(3000));                                                            // no card: answered, with zeros
             CHECK(!r.stage()[0] && !r.stage()[511]);
         }
+        // ---- a medium that fails: no zeros for the machine, the request waits ---------------------------------------------------------------
+        for (int folder = 0; folder < 2; folder++) {
+            static std::string woken; static int wakes; woken = ""; wakes = 0;
+            x16_sd_set_wake([](const char *d) { woken = d; wakes++; });
+            SdRig r; r.io.regs[X16_FEAT] = 1; r.fs.put(ROMPATH, image(262144)); Ui ui; CHECK(r.boot(&ui));
+            char m[200];
+            if (folder) {
+                r.fs.put("/usb0/x16/BIG.DAT", sd_image(2200, 5));
+                OpResult res;
+                CHECK_EQ(runop(r, "x16.mount_folder", "path", "/usb0/x16/1", &res), OPE_OK);
+            } else {
+                r.fs.put("/usb0/a.img", sd_image(8000, 0));
+                CHECK_EQ(sec_mount(&r.c, 0, "/usb0/a.img", m, sizeof(m)), 0);
+            }
+            uint8_t ref[512];
+            const uint8_t mark[16] = { 5, 8, 11, 14, 17, 20, 23, 26, 29, 32, 35, 38, 41, 44, 47, 50 };
+            uint32_t at = folder ? 0 : 3000;
+            for (uint32_t l = 2048; l < 40000 && !at; l++) { CHECK(sec_all().unit[0].file->read((uint64_t)l * 512, ref, 512)); if (!memcmp(ref, mark, 16)) at = l; }
+            CHECK(r.ask(0));
+            // single: the very first sector asked for fails; stream: in the middle of a run, behind what was read ahead
+            for (int stream = 0; stream < 2; stream++) {
+                uint32_t l = at + 700;
+                if (stream) for (l = at; l < at + 100; l++) CHECK(r.ask(l));
+                l += 400;
+                CHECK(sec_all().unit[0].file->read((uint64_t)l * 512, ref, 512));
+                CHECK(sec_all().unit[0].file->read((uint64_t)(l + 200) * 512, ref, 512));    // the folder's own buffer is elsewhere
+                CHECK(sec_all().unit[0].file->read((uint64_t)(at + 5) * 512, ref, 512));
+                CHECK(sec_all().unit[0].file->read((uint64_t)l * 512, ref, 512));
+                uint8_t other[512];
+                CHECK(sec_all().unit[0].file->read((uint64_t)(at + 5) * 512, other, 512));
+                r.fs.gone = true; wakes = 0; r.c.notice[0] = 0;
+                r.seq = (uint8_t)((r.seq + 1) & 15);
+                for (int i = 0; i < 4; i++) r.io.regs[X16_MBOX_LBA + i] = (uint8_t)(l >> (8 * i));
+                r.io.regs[X16_MBOX_STATUS] = (uint8_t)(r.seq << 4 | 1);
+                r.io.log.clear();
+                auto answered = [&]() { int n = 0; for (auto &w : r.io.log) n += w.reg == X16_MBOX_DONE; return n; };
+                bool told = false;
+                for (int i = 0; i < 40; i++) { r.service(); r.io.t += 50; told = told || strstr(r.c.notice, "medium"); }
+                CHECK(told);
+                CHECK_EQ(answered(), 0);                                                   // two seconds: no answer, and above all no zeros
+                CHECK_STR(woken.c_str(), "usb0");
+                CHECK(wakes >= 5 && wakes <= 25);                                          // not at every round
+                r.fs.gone = false;
+                for (int i = 0; i < 4 && !answered(); i++) { r.io.t += 50; r.service(); }
+                CHECK(answered());
+                CHECK(!memcmp(r.stage(), ref, 512));
+                r.io.regs[X16_MBOX_STATUS] = 0;
+                CHECK(r.ask(l + 1));
+                CHECK(sec_all().unit[0].file->read((uint64_t)(l + 1) * 512, ref, 512) && !memcmp(ref, r.stage(), 512));
+                // given up by the machine's driver, which asks for something else then
+                r.fs.gone = true;
+                r.io.regs[X16_MBOX_LBA] ^= 0x80; r.io.regs[X16_MBOX_LBA + 1] ^= 4; r.io.regs[X16_MBOX_STATUS] = 0xF1;
+                r.service(); r.io.regs[X16_MBOX_STATUS] = 0; r.service();
+                r.fs.gone = false;
+                CHECK(r.ask(l + 3));
+                CHECK(sec_all().unit[0].file->read((uint64_t)(l + 3) * 512, ref, 512) && !memcmp(ref, r.stage(), 512));
+            }
+            CHECK_EQ(sec_eject(&r.c, 0, m, sizeof(m)), 0);
+            CHECK_EQ(r.fs.open_files, 0);
+            x16_sd_set_wake(0);
+        }
         {   // the same over a folder: every sector of the card's first 6000 as the base's own engine reads it
             SdRig r; r.io.regs[X16_FEAT] = 1; r.fs.put(ROMPATH, image(262144)); Ui ui; CHECK(r.boot(&ui));
             r.fs.put("/usb0/x16/BIG.DAT", sd_image(2200, 5));

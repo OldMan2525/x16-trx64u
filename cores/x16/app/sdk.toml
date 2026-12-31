@@ -17,9 +17,10 @@ base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count",
 # service = the record compiled from desc.toml against the descriptor (x16_descgen), ui = the descriptor checks with the golden menu, the default hotkey map, every key of the menu and its declaration over the API.
 [[library]]
 name = "x16"
-sources = ["x16.cc", "x16_fatdir.cc", "x16_dirdisk.cc", "x16_jiffy.cc", "x16_sdahead.cc"]
+sources = ["x16.cc", "x16_fatdir.cc", "x16_dirdisk.cc", "x16_jiffy.cc", "x16_sdahead.cc", "x16_board.cc"]
 headers = ["x16_regs.h", "hk_defaults.h", "x16_fatdir.h", "x16_dirdisk.h", "x16_jiffy.h", "x16_jiffy_code.h", "x16_sdahead.h"]
 needs = ["cbm1541", "cbmprg", "pad", "mouse"]
+init = "x16_lib_init"
 tests = { unit = ["x16", "x16_fatdir", "x16_dirdisk", "x16_jiffy"], service = ["x16_descgen"], ui = ["x16_desc", "x16_hotkeys", "x16_keywalk", "x16_uicover"] }
 
 # The 1541 drive A on the IEC bus (drive_l2): the shared library, the same sources as the VIC-20's app links

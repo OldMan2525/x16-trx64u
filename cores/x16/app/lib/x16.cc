@@ -808,6 +808,9 @@ static int op_service(CoreCtx *c, const OpArgs &, OpOut &o)
     if (const char *n = x16_fatdir_notice()) {                // what the folder card could not save
         tell(c, n);
     }
+    if (const char *n = x16_sd_notice()) {                    // its medium does not answer
+        tell(c, n);
+    }
     run_service(c);                                           // Run PRG / Mount & Run: waits for READY while the machine runs, places the program, types
     if (cbm1541_service(c)) {                                 // the 1541's write-back and poll (T104.1 D15)
         o.more = true;

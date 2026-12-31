@@ -28,6 +28,9 @@ x16app control x16_release x16.cc 's/^    s->hold = false;$/    (void)0;/' test_
 x16app control x16_ahead_write x16_sdahead.cc 's/if (!h || (s \& 2)) {/if (!h) {/' test_x16.cc $X16S
 x16app control x16_ahead_start x16_sdahead.cc 's/^    if (!lba) {  .*$/    if (false) {/' test_x16.cc $X16S
 x16app control x16_ahead_none x16_sdahead.cc 's/^            if (load(c, \*h, ck)) {$/            if (false) {/' test_x16.cc $X16S
+# a medium that fails: the failed read answered with what is in the buffer, the medium not woken
+x16app control x16_bad_answer x16_sdahead.cc 's/^    if (h.file->read((uint64_t)lba \* SEC, b, SEC)) {$/    if (h.file->read((uint64_t)lba * SEC, b, SEC) || true) {/' test_x16.cc $X16S
+x16app control x16_bad_wake x16_sdahead.cc 's/^    wake(h);$//' test_x16.cc $X16S
 # the 60 Hz recipe (rix notes/large-core-60hz-menu-recipe.md): Video system writes the core's own register bit, never C64_VIDEOFORMAT
 x16app control x16_video x16.cc 's/    c->io->wr(X16_VID, pal ? 0 : 1);/    (void)pal;/' test_x16.cc $X16S
 # issue #8, #6: what each defect would break: a new file in a deleted one's clusters taken for a rename in a damaged tree, deletions on the word of a damaged tree, the names matched before the clusters, the

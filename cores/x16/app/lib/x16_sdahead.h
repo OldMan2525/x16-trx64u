@@ -4,7 +4,7 @@
 //
 // A piece is read whole as well when a second single sector of it is asked for (the FAT, the directories).
 //
-//   Never stale: a write by the X16, sector 0 (every start of the card reads it first) and another medium empty the whole store. Writes and single sectors go to the base's engine as before.
+//   Never stale: a write by the X16, sector 0 (every start of the card reads it first) and another medium empty the whole store. Writes go to the base's engine as before.
 #ifndef X16_SDAHEAD_H
 #define X16_SDAHEAD_H
 #include "ctx.h"
@@ -17,4 +17,9 @@
 bool x16_sd_request(CoreCtx *c);           // answers the request in the mailbox; false: there is none
 bool x16_sd_ahead(CoreCtx *c);             // one piece ahead of the program that reads now; false: nothing to do
 void x16_sd_forget(void);                  // empties the store (a mount)
+
+// A read that fails is not answered but tried again until it succeeds: a stick that failed once is dropped by its driver for good, every read after that fails too. The board's half (x16_board.cc)
+// makes the driver test it again.
+void x16_sd_set_wake(void (*f)(const char *drive));
+const char *x16_sd_notice(void);           // a line for the person, once, or 0
 #endif
