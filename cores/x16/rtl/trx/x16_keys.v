@@ -19,6 +19,7 @@
 //   Shift+2 -> PC Shift+' (dquote);  Shift+6 -> PC Shift+7 (&);  Shift+7 -> PC ' ;  Shift+8 -> PC Shift+9 ;  Shift+9 -> PC Shift+0
 //   Shift+0, Shift+=, Shift+<- -> nothing;  Shift++ -> PC Alt+` ($DB cross, real shift hidden);  Shift+* -> PC Shift+] ($C0).
 //   C= held (own table, no Shift added): ++ -> Alt+= ($A6)  @ -> Alt+[ ($A4)  * -> Alt+] ($DF)  <- ^ : = -> nothing; others Alt+key.
+//   A force ends when the next key goes down: a 2 that stays down after a quote (fast typing, a slow key) would make the next letters graphics and RETURN a Shift+RETURN.
 //   Guard: Alt+Shift is only ever reported down together for the real C=+SHIFT (case toggle); breaks are sent before makes.  RESTORE is not in the matrix.
 module x16_keys (
     input  wire clk, input wire rst, input wire [63:0] keys,
@@ -172,7 +173,8 @@ module x16_keys (
                     if (!e[10]) ign[idx] <= 1'b1;
                     else begin
                         act[idx] <= 1'b1; sk[idx] <= e[6:0];
-                        if (e[9]) begin ov[idx] <= 1'b1; fv <= e[8]; fa <= e[7]; end
+                        ov <= e[9] ? (64'd1 << idx) : 64'd0;       // the newest key alone decides: a key still down (2 of a quote) forces nothing on it
+                        if (e[9]) begin fv <= e[8]; fa <= e[7]; end
                     end
                 end
             end
