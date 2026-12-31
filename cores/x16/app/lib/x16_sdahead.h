@@ -2,6 +2,8 @@
 // program meanwhile: a USB stick needs milliseconds for that, whatever the size. A program that streams a file (the last scene of Second Reality: 1 MB in the pauses between two pictures) is late then.
 // Here a run of sectors is read in pieces of 16 KB, further and further ahead of the program, into 4 MB of the core's DDR2 region that the machine does not use; its requests are answered from there.
 //
+// A piece is read whole as well when a second single sector of it is asked for (the FAT, the directories).
+//
 //   Never stale: a write by the X16, sector 0 (every start of the card reads it first) and another medium empty the whole store. Writes and single sectors go to the base's engine as before.
 #ifndef X16_SDAHEAD_H
 #define X16_SDAHEAD_H

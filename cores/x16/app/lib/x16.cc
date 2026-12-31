@@ -780,7 +780,7 @@ static bool sd_serve(CoreCtx *c)
         n++;
     }
     if (!n) {
-        return x16_sd_ahead(c);                               // the program computes: read on for it
+        return x16_sd_ahead(c);                               // nothing asked for since the last round: the program computes, read one piece on for it
     }
     const uint32_t t0 = c->io->now_ms();
     uint32_t last = t0;
@@ -789,7 +789,7 @@ static bool sd_serve(CoreCtx *c)
         if (now - last >= SD_NEXT_MS || now - t0 >= SD_STAY_MS) {
             break;
         }
-        if (x16_sd_request(c) || x16_sd_ahead(c)) {           // a piece ahead only while no request waits
+        if (x16_sd_request(c)) {                              // no piece ahead in here: the next request is a millisecond away and would wait for it
             last = c->io->now_ms();
         }
     }

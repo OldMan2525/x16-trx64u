@@ -422,12 +422,16 @@ int main()
             CHECK(r.ask(0) && same(0));
             // single sectors here and there: one read each, nothing ahead
             uint64_t n0 = r.reads();
-            for (uint32_t l : { 5000u, 77u, 12345u, 5002u, 900u }) { CHECK(r.ask(l) && same(l)); r.service(); }
+            for (uint32_t l : { 5000u, 77u, 12345u, 5402u, 900u }) { CHECK(r.ask(l) && same(l)); r.service(); }
             CHECK_EQ(r.reads() - n0, 5);
+            // a FAT sector again and again: the second time its piece is read, then the medium is not asked any more
+            n0 = r.reads();
+            for (int i = 0; i < 30; i++) { CHECK(r.ask(6000 + i % 3) && same(6000 + i % 3)); CHECK(r.ask(6008) && same(6008)); }
+            CHECK_EQ(r.reads() - n0, 2);
             // a stream with a FAT sector in between: 512 sectors asked for, the program computes for a while, then the medium is gone and the next 2048 still come, every byte right
             n0 = r.reads();
             for (uint32_t i = 0; i < 512; i++) { CHECK(r.ask(3000 + i) && same(3000 + i)); if (i % 128 == 5) CHECK(r.ask(40 + i / 128 * 3) && same(40 + i / 128 * 3)); }
-            CHECK(r.reads() - n0 <= 3 + 17 + 4);                                            // 3 single ones, 17 pieces, the 4 FAT sectors
+            CHECK(r.reads() - n0 <= 1 + 17 + 2);                                            // 1 single one, 17 pieces, the FAT: 1 single one and its piece
             for (int i = 0; i < 200; i++) r.service();
             const uint64_t done = r.reads();
             for (int i = 0; i < 50; i++) r.service();
@@ -457,6 +461,16 @@ int main()
             r.fs.put("/usb0/a.img", a);
             CHECK_EQ(sec_mount(&r.c, 0, "/usb0/a.img", m, sizeof(m)), 0);
             for (uint32_t l = N - 100; l < N; l++) CHECK(r.ask(l) && same(l));
+            // while the program asks, the operation only answers: a piece ahead would hold up its next request
+            for (uint32_t i = 0; i < 64; i++) CHECK(r.ask(9000 + i));
+            r.seq = 0; r.io.regs[X16_MBOX_STATUS] = 1;
+            for (int i = 0; i < 4; i++) r.io.regs[X16_MBOX_LBA + i] = (uint8_t)((9000 + 63) >> (8 * i));
+            n0 = r.reads();
+            r.service();
+            CHECK_EQ(r.reads(), n0);
+            r.io.regs[X16_MBOX_STATUS] = 0;
+            r.service();
+            CHECK_EQ(r.reads(), n0 + 1);
             // no request for a while: nothing more is read
             for (uint32_t i = 0; i < 64; i++) CHECK(r.ask(100 + i) && same(100 + i));
             r.io.t += 5000;

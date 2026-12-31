@@ -12,6 +12,7 @@ const uint32_t ACTIVE_MS = 3000;             // nobody has asked for that long: 
 struct Stream { uint32_t next, run, used; };  // a run of sectors; the FAT and directory sectors a program reads in between are runs of their own
 Stream st[4];
 uint32_t clock_, tag[X16_AH_CHUNKS], last_ms;
+uint32_t single[32], singles;                 // the pieces the last single sectors were in
 int now_;                                    // the stream of the last request, -1 none
 bool ready;
 struct { CoreFile *f; uint64_t size; char spec[200]; } med;
@@ -35,6 +36,17 @@ SecUnit *unit()
 }
 
 bool have(uint32_t ck) { return tag[ck % X16_AH_CHUNKS] == ck; }
+// A single sector was read of this piece before: the FAT and the directories are read again and again, a sector here and a sector there
+bool again(uint32_t ck)
+{
+    for (int i = 0; i < 32; i++) {
+        if (single[i] == ck) {
+            return true;
+        }
+    }
+    single[singles++ % 32] = ck;
+    return false;
+}
 bool inside(const SecUnit &h, uint32_t ck) { return ((uint64_t)ck + 1) * X16_AH_CHUNK <= h.size; }
 
 bool load(CoreCtx *c, SecUnit &h, uint32_t ck)
@@ -79,6 +91,7 @@ void x16_sd_forget(void)
 {
     memset(st, 0, sizeof(st));
     memset(tag, 0xFF, sizeof(tag));
+    memset(single, 0xFF, sizeof(single));
     now_ = -1;
     ready = false;
 }
@@ -105,7 +118,7 @@ bool x16_sd_request(CoreCtx *c)
     const Stream &r = follow(lba);
     const uint32_t ck = lba / PER;
     bool hit = have(ck);
-    if (!hit && r.run >= RUN_CHUNK && inside(*h, ck)) {
+    if (!hit && inside(*h, ck) && (r.run >= RUN_CHUNK || again(ck))) {
         hit = load(c, *h, ck);
     }
     if (hit) {
