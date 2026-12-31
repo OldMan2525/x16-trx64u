@@ -236,12 +236,12 @@ struct Ent {                              // an entry of the X16's tree (a walk)
 };
 
 const int NH = 4;
-const uint32_t RA = 4096;
+const uint32_t RA = 4096, RA_RUN = 16384;                               // one read of a host file: the first one, and every one that goes on where the last one ended
 struct Handle {
     int32_t node;
     CoreFile *f;
     uint32_t off, len, used;
-    uint8_t buf[RA];
+    uint8_t buf[RA_RUN];
 };
 
 class FatDir : public CoreFile {
@@ -775,11 +775,12 @@ bool FatDir::file_sector(int32_t f, uint32_t off, uint8_t *b)
     if (off < w.off || off >= w.off + w.len) {
         uint64_t sz = w.f->size();
         uint32_t at = off & ~(RA - 1);
+        const uint32_t want = w.len && at == w.off + w.len ? RA_RUN : RA;
         w.len = 0;
         if (off >= sz) {
             return true;
         }
-        uint32_t n = sz - at < RA ? (uint32_t)(sz - at) : RA;
+        uint32_t n = sz - at < want ? (uint32_t)(sz - at) : want;
         if (!w.f->read(at, w.buf, n)) {
             fs->close(w.f);                                           // the medium was changed or is gone: opened again at the next try
             w.f = 0;

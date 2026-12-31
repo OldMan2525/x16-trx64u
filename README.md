@@ -47,11 +47,15 @@ Core tag `vX.Y.Z` is built from TRX64U-MultiCore `X.Y.Z`; a fourth number is a l
 | v0.3.5 | 0.3.5 |
 | v0.3.7 | 0.3.7 |
 | v0.3.10, v0.3.10.1, v0.3.10.2 | 0.3.10 |
-| v0.4.0 | 0.4.0 |
+| v0.4.0, v0.4.1 | 0.4.0 |
 
 The menu and the download page of the host know three numbers only: v0.3.10, v0.3.10.1 and v0.3.10.2 all show as 0.3.10, and an installed v0.3.10 or v0.3.10.1 is not offered v0.3.10.2 as an update.
 
 This is a large core: host and core are one bitstream, so the version of the installed host does not have to match. v0.3.10 and v0.3.10.1 were tested on a C64U with host 0.3.9.
+
+New in v0.4.1 (host 0.4.0, the bitstreams of v0.4.0 with a new app):
+- **SD card** (#9, #11): a program that reads a file from the card gets the next part of it read ahead into 4 MB of unused memory. Programs that stream while they draw (the spaceship at the end of *Second Reality X16*) no longer wait for a
+  slow USB stick at every sector. Images and folders; writing is unchanged.
 
 New in v0.4.0:
 - Built on the 0.4.0 release with SDK 0.10.0.

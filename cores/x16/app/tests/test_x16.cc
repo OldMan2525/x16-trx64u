@@ -17,6 +17,7 @@
 #include "x16_regs.h"
 #include "cbm_prg.h"
 #include "sectors.h"
+#include "x16_sdahead.h"
 #include "jiffy_rom.h"
 
 extern const CoreDesc x16_desc;                   // the X16 is its own app (cores/x16/app/lib), cores.h lists the shared app's cores
@@ -71,6 +72,33 @@ struct Rig {
     uint8_t ctrl() { return io.regs[X16_CTRL]; }
     int call(const char *op, int v) { OpIn in = in_int("value", v); OpResult r; memset(&r, 0, sizeof(r)); return ops_call(&c, op, &in, 1, &r); }
 };
+
+// The X16's side of the SD mailbox: ask() posts a request, the poll task's operation answers it
+struct SdRig : Rig {
+    uint8_t seq = 0;
+    int polls = 0;
+    uint64_t reads() { return 1000000 - (uint64_t)fs.read_budget; }
+    void service() { OpResult r; memset(&r, 0, sizeof(r)); polls++; ops_call(&c, "x16.service", 0, 0, &r); }
+    bool ask(uint32_t lba, bool wr = false)
+    {
+        seq = (uint8_t)((seq + 1) & 15);
+        for (int i = 0; i < 4; i++) io.regs[X16_MBOX_LBA + i] = (uint8_t)(lba >> (8 * i));
+        io.regs[X16_MBOX_STATUS] = (uint8_t)(seq << 4 | (wr ? 2 : 0) | 1);
+        io.log.clear();
+        CHECK(x16_sd_request(&c));
+        bool ok = false;
+        for (auto &w : io.log) ok = ok || (w.reg == X16_MBOX_DONE && w.v == (uint8_t)(seq << 4));
+        io.regs[X16_MBOX_STATUS] = 0;
+        return ok;
+    }
+    const uint8_t *stage() { return &io.ddr[X16_W_STAGE]; }
+};
+static std::vector<uint8_t> sd_image(uint32_t sectors, uint8_t salt)
+{
+    std::vector<uint8_t> v((size_t)sectors * 512);
+    for (size_t i = 0; i < v.size(); i++) v[i] = (uint8_t)((i / 512) * 7 + (i / 512 >> 8) * 13 + i * 3 + (i >> 5) + salt);
+    return v;
+}
 
 static std::vector<uint8_t> image(size_t n)
 {
@@ -380,6 +408,90 @@ int main()
                 }
             }
             CHECK_EQ(found, 2);
+        }
+        // ---- the read-ahead (issues #9, #11) ---------------------------------------------------------------------------------------------
+        {
+            const uint32_t N = 20000 + 5;                                                 // the card ends inside a piece
+            SdRig r; r.io.regs[X16_FEAT] = 1; r.fs.put(ROMPATH, image(262144)); Ui ui; CHECK(r.boot(&ui));
+            std::vector<uint8_t> a = sd_image(N, 0);
+            r.fs.put("/usb0/a.img", a);
+            char m[200];
+            CHECK_EQ(sec_mount(&r.c, 0, "/usb0/a.img", m, sizeof(m)), 0);
+            r.fs.read_budget = 1000000;
+            auto same = [&](uint32_t lba) { return !memcmp(r.stage(), &a[(size_t)lba * 512], 512); };
+            CHECK(r.ask(0) && same(0));
+            // single sectors here and there: one read each, nothing ahead
+            uint64_t n0 = r.reads();
+            for (uint32_t l : { 5000u, 77u, 12345u, 5002u, 900u }) { CHECK(r.ask(l) && same(l)); r.service(); }
+            CHECK_EQ(r.reads() - n0, 5);
+            // a stream with a FAT sector in between: 512 sectors asked for, the program computes for a while, then the medium is gone and the next 2048 still come, every byte right
+            n0 = r.reads();
+            for (uint32_t i = 0; i < 512; i++) { CHECK(r.ask(3000 + i) && same(3000 + i)); if (i % 128 == 5) CHECK(r.ask(40 + i / 128 * 3) && same(40 + i / 128 * 3)); }
+            CHECK(r.reads() - n0 <= 3 + 17 + 4);                                            // 3 single ones, 17 pieces, the 4 FAT sectors
+            for (int i = 0; i < 200; i++) r.service();
+            const uint64_t done = r.reads();
+            for (int i = 0; i < 50; i++) r.service();
+            CHECK_EQ(r.reads(), done);                                                      // four times the run, then it stops
+            r.fs.gone = true;
+            for (uint32_t i = 512; i < 2560; i++) CHECK(r.ask(3000 + i) && same(3000 + i));
+            r.fs.gone = false;
+            // the mailbox shows a request that was just answered once more: the run goes on
+            CHECK(r.ask(3000 + 2559) && same(3000 + 2559));
+            CHECK(r.ask(3000 + 2560) && same(3000 + 2560));
+            // a write is seen at once, also in what was read ahead
+            for (int i = 0; i < 200; i++) r.service();
+            std::vector<uint8_t> w(512, 0xA7);
+            memcpy(&r.io.ddr[X16_W_STAGE], w.data(), 512);
+            CHECK(r.ask(3000 + 2570, true));
+            memcpy(&a[(size_t)(3000 + 2570) * 512], w.data(), 512);
+            for (uint32_t i = 2561; i < 2600; i++) CHECK(r.ask(3000 + i) && same(3000 + i));
+            // the end of the card
+            for (uint32_t l = N - 100; l < N; l++) { CHECK(r.ask(l) && same(l)); r.service(); }
+            // another image under the same name: the card is started again (sector 0), nothing of the old one is left
+            a = sd_image(N, 91);
+            r.fs.put("/usb0/a.img", a);                                                    // the same file object: only the read of sector 0 tells
+            CHECK(r.ask(0) && same(0));
+            for (uint32_t l = N - 100; l < N; l++) CHECK(r.ask(l) && same(l));
+            // and mounted anew
+            a = sd_image(N, 33);
+            r.fs.put("/usb0/a.img", a);
+            CHECK_EQ(sec_mount(&r.c, 0, "/usb0/a.img", m, sizeof(m)), 0);
+            for (uint32_t l = N - 100; l < N; l++) CHECK(r.ask(l) && same(l));
+            // no request for a while: nothing more is read
+            for (uint32_t i = 0; i < 64; i++) CHECK(r.ask(100 + i) && same(100 + i));
+            r.io.t += 5000;
+            n0 = r.reads();
+            for (int i = 0; i < 20; i++) r.service();
+            CHECK_EQ(r.reads(), n0);
+            // the window: only the staging sector and the area of the read-ahead were written
+            bool clean = true;
+            for (uint32_t i = 0; i < X16_W_STAGE; i++) clean = clean && !r.io.ddr[i];
+            for (uint32_t i = X16_W_STAGE + 512; i < X16_W_AHEAD; i++) clean = clean && !r.io.ddr[i];
+            for (uint32_t i = X16_W_AHEAD + X16_AH_CHUNKS * X16_AH_CHUNK; i < X16_W_FB; i++) clean = clean && !r.io.ddr[i];
+            CHECK(clean);
+            CHECK_EQ(sec_eject(&r.c, 0, m, sizeof(m)), 0);
+            CHECK(r.ask(3000));                                                            // no card: answered, with zeros
+            CHECK(!r.stage()[0] && !r.stage()[511]);
+        }
+        {   // the same over a folder: every sector of the card's first 6000 as the base's own engine reads it
+            SdRig r; r.io.regs[X16_FEAT] = 1; r.fs.put(ROMPATH, image(262144)); Ui ui; CHECK(r.boot(&ui));
+            r.fs.put("/usb0/x16/BIG.DAT", sd_image(2200, 5));
+            r.fs.put("/usb0/x16/game.prg", basic_prg(0x0801));
+            OpResult res;
+            CHECK_EQ(runop(r, "x16.mount_folder", "path", "/usb0/x16/1", &res), OPE_OK);
+            CoreFile *f = sec_all().unit[0].file;
+            uint8_t ref[512];
+            const uint8_t mark[16] = { 5, 8, 11, 14, 17, 20, 23, 26, 29, 32, 35, 38, 41, 44, 47, 50 };
+            uint32_t big = 0;
+            for (uint32_t l = 2048; l < 40000 && !big; l++) { CHECK(f->read((uint64_t)l * 512, ref, 512)); if (!memcmp(ref, mark, 16)) big = l; }
+            CHECK(big);
+            for (uint32_t l = big - 40; l < big + 2300; l++) {
+                CHECK(r.ask(l));
+                if (l % 3 == 0) r.service();
+                CHECK(f->read((uint64_t)l * 512, ref, 512) && !memcmp(ref, r.stage(), 512));
+            }
+            char m[200];
+            CHECK_EQ(sec_eject(&r.c, 0, m, sizeof(m)), 0);
         }
         // ---- a folder as the SD card (issue #8) ---------------------------------------------------------------------------------------
         auto card = [](Rig &r) { return (r.io.regs[X16_SD_MOUNT] & 1) ? (uint32_t)(r.io.regs[X16_SD_MOUNT + 4] | r.io.regs[X16_SD_MOUNT + 5] << 8 | r.io.regs[X16_SD_MOUNT + 6] << 16 | r.io.regs[X16_SD_MOUNT + 7] << 24) : 0u; };

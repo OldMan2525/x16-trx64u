@@ -15,6 +15,7 @@
 #include "x16_fatdir.h"
 #include "x16_dirdisk.h"
 #include "x16_jiffy.h"
+#include "x16_sdahead.h"
 #include "cores.h"
 #include "engines.h"
 #include "pad.h"
@@ -691,6 +692,7 @@ static int op_dir_run(CoreCtx *c, const OpArgs &a, OpOut &o)
 // write that onto the new one.
 static int op_mount_folder(CoreCtx *c, const OpArgs &a, OpOut &o)
 {
+    x16_sd_forget();
     if (sec_mount_folder(c, 0, a.s(0), o.msg, o.msglen)) {
         return OPE_FAILED;
     }
@@ -743,6 +745,7 @@ static const char *prg_pending(CoreCtx *c) { return run_of(c)->job ? (run_of(c)-
 // ---- control ------------------------------------------------------------------------------------------------------------------
 static int x16_init(CoreCtx *c, char *, int)
 {
+    x16_sd_forget();
     X16State *s = x16_state(c);
     c->fs = x16_dirdisk_fs(c->fs);                            // before the drive is made and the stored mounts are restored
     sd_back(c);
@@ -772,8 +775,12 @@ static int x16_release(CoreCtx *c, char *msg, int msglen)
 enum { SD_NEXT_MS = 4, SD_STAY_MS = 16, SD_LOOKS = 200000 };   // SD_LOOKS: an end without a clock
 static bool sd_serve(CoreCtx *c)
 {
-    if (!sec_service(c, 16)) {
-        return false;
+    int n = 0;
+    while (n < 16 && x16_sd_request(c)) {
+        n++;
+    }
+    if (!n) {
+        return x16_sd_ahead(c);                               // the program computes: read on for it
     }
     const uint32_t t0 = c->io->now_ms();
     uint32_t last = t0;
@@ -782,7 +789,7 @@ static bool sd_serve(CoreCtx *c)
         if (now - last >= SD_NEXT_MS || now - t0 >= SD_STAY_MS) {
             break;
         }
-        if (sec_service(c, 1)) {
+        if (x16_sd_request(c) || x16_sd_ahead(c)) {           // a piece ahead only while no request waits
             last = c->io->now_ms();
         }
     }
@@ -818,6 +825,7 @@ static const ArgSpec text_arg[] = { ARG_STRING("text", 63) };
 // Choose an SD image and start over with it (the KERNAL looks for the card at boot).
 static int op_mount_reset(CoreCtx *c, const OpArgs &a, OpOut &o)
 {
+    x16_sd_forget();
     if (sec_mount(c, 0, a.s(0), o.msg, o.msglen)) {
         return OPE_FAILED;
     }
