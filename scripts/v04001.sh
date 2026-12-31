@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# The Commander X16 core v0.4.1: v0.4.0's two released bitstreams with a new app (the SD card's read-ahead). No Vivado run, a few minutes.
-#   bash scripts/v0401.sh all      tree, app, build, pack -> ~/trx64-artifacts/x16-<commit>.cor and x16_100T-<commit>.cor
-#   bash scripts/v0401.sh tree     v0.4.0 of the host + this repository's committed cores/x16 in ~/trx-x16-041
-#   bash scripts/v0401.sh app      the core's app from the published SDK 0.10.0 (the same for both FPGAs)
-#   bash scripts/v0401.sh build    takes both bitstreams out of the released files of v0.4.0; stops when the gateware is not the one they were built from
-#   bash scripts/v0401.sh pack     the two .cor files
+# The Commander X16 core v0.4.0.1: v0.4.0's two released bitstreams with a new app (the SD card's read-ahead). No Vivado run, a few minutes.
+#   bash scripts/v04001.sh all      tree, app, build, pack -> ~/trx64-artifacts/x16-<commit>.cor and x16_100T-<commit>.cor
+#   bash scripts/v04001.sh tree     v0.4.0 of the host + this repository's committed cores/x16 in ~/trx-x16-04001
+#   bash scripts/v04001.sh app      the core's app from the published SDK 0.10.0 (the same for both FPGAs)
+#   bash scripts/v04001.sh build    takes both bitstreams out of the released files of v0.4.0; stops when the gateware is not the one they were built from
+#   bash scripts/v04001.sh pack     the two .cor files
 # Every step stops with "STOP:" and the reason. Safe to run again. scripts/both.sh has the steps OldMan2525's cores share.
 set -euo pipefail
 ID=x16; REPO=x16-trx64u
-W=$(cd "$(dirname "$0")/.." && pwd); T=${T:-$HOME/trx-$ID-041}; TAG=v0.4.0; BR=$ID-0.4.0; OUT=${OUT:-$W/v0401_out}
+W=$(cd "$(dirname "$0")/.." && pwd); T=${T:-$HOME/trx-$ID-04001}; TAG=v0.4.0; BR=$ID-0.4.0; OUT=${OUT:-$W/v04001_out}
 UP=${UP:-git@github.com:Jondalar/TRX64U-MultiCore.git}
 NEW50=0; REL50=v0.4.0; COM50=8a1679a9
 COR50=00a46d75839bd6d1fcf76ed1b5038c2e091084c3cfa074330ffd3ee728f8b90a
