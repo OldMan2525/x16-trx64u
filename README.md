@@ -5,7 +5,7 @@ for the [TRX64U-MultiCore](https://github.com/jondalar/TRX64U-MultiCore) host on
 It is a large (flat, `.cfw`) core: host and core are one bitstream. Credits: [CREDITS.md](CREDITS.md).
 
 Status: experimental, core id `x16`. v0.4.0 is built from TRX64U-MultiCore 0.4.0 with SDK 0.10.0 (see "New in v0.4.0"): *Second Reality X16* runs to the end on a C64 Ultimate (XC7A50T, 2026-12-30) without stutter or sound
-problems; with slow storage the end of the demo may still stutter. The file for the XC7A100T has not been tested on hardware yet. With
+problems; with slow storage the end of the demo may still stutter. The file for the XC7A100T runs on real hardware too (2026-12-31), the same as the other one. With
 v0.3.7 on a C64 Ultimate it boots to READY on both CPUs; keyboard, FM/PSG audio, SD card, IEC drive, mouse, pads, Run PRG, the 18/20 MHz speeds, folders as SD card
 or disk, and loading with JiffyDOS work (board tests 24 and 25 Dec 2026).
 
