@@ -7,6 +7,7 @@
 // pair per player that the pad service writes (pad.h): the core's x16_pad turns them into the SNES pads on the joystick port.
 // The settings CPU and Speed are bits of CTRL, but CTRL also holds the reset and run bits, so they are written by operations of this file from its own
 // copy of the byte, not by the generic register-bit binding (that one would write the whole byte from the settings alone and release the machine).
+#include "diag.h"
 #include "hk_defaults.h"
 #include "ctx.h"
 #include "memops.h"
@@ -904,6 +905,7 @@ static void x16_register(OpRegistry &r)
     r.add_state("x16.pending", prg_pending);
     r.add_state("x16.sd.image", sec_state<0>);
     cbm1541_register(r);
+    diag_register(r);                                         // F8's Bug report: SDK 0.10.x leaves it out of a core that registers its own operations (MultiCore #563). Goes when the SDK does it: twice is refused.
 }
 
 // The USB mouse as counters (mousesink.h): DY commits the pair, the SMC (x16_smc.v) turns the deltas into PS/2 packets for the KERNAL (step 127 = one PS/2 packet)
